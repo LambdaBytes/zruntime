@@ -582,8 +582,8 @@ where
     /// tasks can do this at once.
     ///
     /// On unix, a write to a peer that has gone away raises `SIGPIPE` unless the operation sends
-    /// with `MSG_NOSIGNAL`, as the writes of this type do. Apple's platforms have no such flag, so
-    /// there the stream has `SO_NOSIGPIPE` set instead, which makes such a write fail too.
+    /// with `MSG_NOSIGNAL`. On Apple's platforms, such a write fails with an error even without
+    /// that flag, because the stream has `SO_NOSIGPIPE` set there.
     ///
     /// # Cancel safety
     ///
@@ -1285,7 +1285,8 @@ where
         // Not std's `send`: that is a plain `write(2)`, which raises `SIGPIPE` on the BSDs and on
         // Apple's platforms after a `shutdown` of the write half. zocket's `sendmsg` sends with
         // `MSG_NOSIGNAL` where there is one, as a stream's writes do. `send_to` stays std's, which
-        // sends with that flag where there is one.
+        // sends with that flag too, but not on Apple's platforms, where the socket has
+        // `SO_NOSIGPIPE` set.
         self.io
             .write_with(|socket| zocket::sendmsg(socket, &[IoSlice::new(buf)], &[]))
             .await
@@ -1371,8 +1372,8 @@ where
     /// tasks can do this at once.
     ///
     /// On unix, a write to a peer that has gone away raises `SIGPIPE` unless the operation sends
-    /// with `MSG_NOSIGNAL`, as the writes of this type do. Apple's platforms have no such flag, so
-    /// there the socket has `SO_NOSIGPIPE` set instead, which makes such a write fail too.
+    /// with `MSG_NOSIGNAL`. On Apple's platforms, such a write fails with an error even without
+    /// that flag, because the socket has `SO_NOSIGPIPE` set there.
     ///
     /// The wait for the socket to be writable only works for a datagram to the socket's connected
     /// peer, sent without an address of its own. Linux reports a socket that sends to an address of
