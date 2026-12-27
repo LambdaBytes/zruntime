@@ -1661,7 +1661,7 @@ impl<T: Clone> Future for Recv<'_, T> {
 struct Channel<T> {
     state: Mutex<State<T>>,
 
-    /// Send operations waiting while the channel is full.
+    /// Send operations waiting while the channel is full, or has no active receiver.
     send_ops: Event,
 
     /// Receive operations waiting while the channel is empty and not closed.

@@ -136,10 +136,17 @@ impl<T> State<T> {
         self.receiver_count += 1;
 
         // The channel may have had no active receiver until now, only inactive ones keeping it
-        // open, and a sender may be waiting for exactly that.
-        let first = self.receiver_count == 1;
+        // open, and senders may be waiting for exactly that.
+        let notify = if self.receiver_count > 1 {
+            None
+        } else if self.overflow {
+            // All of them can send now, but one that fills the channel would pass nothing on.
+            Some(Notify::Senders)
+        } else {
+            Some(Notify::OneSender)
+        };
 
-        (self.tail_pos(), first.then_some(Notify::OneSender))
+        (self.tail_pos(), notify)
     }
 
     /// Counts a new active receiver, which is to get the messages from `pos` on, as the active

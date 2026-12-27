@@ -671,6 +671,30 @@ fn a_new_receiver_wakes_a_sender_waiting_for_an_active_one() {
     assert_eq!(r2.try_recv(), Ok(1));
 }
 
+/// In overflow mode, every sender that waits for an active receiver can send once there is one: the
+/// first to send fills the channel, and the next takes the place of its message.
+#[test]
+fn a_new_receiver_wakes_all_the_senders_waiting_for_an_active_one_in_overflow_mode() {
+    let (mut s, r) = channel(cap(1));
+    s.set_overflow(true);
+    let inactive = r.deactivate();
+
+    let (flag_a, waker_a) = Flag::new();
+    let (flag_b, waker_b) = Flag::new();
+    let mut send_a = s.broadcast(1);
+    let mut send_b = s.broadcast(2);
+    assert_eq!(poll(&mut send_a, &waker_a), Poll::Pending);
+    assert_eq!(poll(&mut send_b, &waker_b), Poll::Pending);
+
+    let mut r = inactive.activate();
+    assert!(flag_a.woken());
+    assert!(flag_b.woken());
+    assert_eq!(poll(&mut send_a, &waker_a), Poll::Ready(Ok(None)));
+    assert_eq!(poll(&mut send_b, &waker_b), Poll::Ready(Ok(Some(1))));
+    assert_eq!(r.try_recv(), Err(TryRecvError::Overflowed(1)));
+    assert_eq!(r.try_recv(), Ok(2));
+}
+
 #[test]
 fn growing_the_capacity_wakes_a_sender_waiting_for_room() {
     let (s, mut r) = channel(cap(1));
