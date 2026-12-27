@@ -108,7 +108,6 @@
 //! check after the change as above, through the fences, the `SeqCst` order, or the caller's lock.
 
 use std::{
-    any::Any,
     fmt,
     future::Future,
     mem,
@@ -121,6 +120,8 @@ use std::{
     },
     task::{Context, Poll, Waker},
 };
+
+use crate::unwind::dispose;
 
 /// A notification that tasks can wait for.
 ///
@@ -1014,22 +1015,6 @@ impl Wakers {
         if let Some(panic) = first_panic {
             panic::resume_unwind(panic);
         }
-    }
-}
-
-/// Drops the payload of a panic that is to go no further, with a panic of its destructor caught.
-///
-/// The payload is somebody else's value, and its `Drop` may panic in turn. The payload of such a
-/// second panic is dropped too, the same way, and only one that panics a third time is leaked, so
-/// as not to follow a chain of destructors that each panic. The scheduler has a function like this
-/// one too, but this module does not use it: the runtime may be left out of the build, and an event
-/// needs none of it.
-fn dispose(payload: Box<dyn Any + Send>) {
-    let Err(payload) = panic::catch_unwind(AssertUnwindSafe(move || drop(payload))) else {
-        return;
-    };
-    if let Err(payload) = panic::catch_unwind(AssertUnwindSafe(move || drop(payload))) {
-        mem::forget(payload);
     }
 }
 

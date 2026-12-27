@@ -65,6 +65,7 @@ use crate::{
     log::error,
     mode::sealed::Lock,
     runtime::{Core, Remote},
+    unwind::dispose,
 };
 
 /// The tasks of one runtime: what has been spawned on it and has not ended yet.
@@ -843,23 +844,6 @@ where
             Err(payload) => Poll::Ready(Err(payload)),
         }
     })
-}
-
-/// Drops `value` with every panic its destructor raises contained.
-///
-/// A task's panic is contained per task: the destructor of its payload, and of that payload's
-/// own payload should it have one, is part of that same task rather than of whoever polls it. The
-/// `signal` module disposes with it of the panics of the wakers it wakes that are to go no further.
-pub(crate) fn dispose<T>(value: T) {
-    let Err(payload) = catch_unwind(AssertUnwindSafe(move || drop(value))) else {
-        return;
-    };
-    // A payload whose own destructor panics is leaked rather than dropped a third time: the
-    // panic is contained either way, and a chain of destructors that each panic with the next
-    // is not one the scheduler should follow to its end.
-    if let Err(payload) = catch_unwind(AssertUnwindSafe(move || drop(payload))) {
-        mem::forget(payload);
-    }
 }
 
 /// The tasks spawned on a scheduler that have not ended yet, under their ids.

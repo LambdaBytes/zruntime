@@ -50,6 +50,12 @@ mod sys;
 mod time;
 #[cfg(all(feature = "unblock", not(target_os = "wasi")))]
 mod unblock;
+#[cfg(any(
+    feature = "runtime",
+    feature = "event",
+    all(feature = "unblock", not(target_os = "wasi"))
+))]
+mod unwind;
 
 #[cfg(all(feature = "runtime", any(unix, target_os = "wasi")))]
 use std::os::fd::AsFd as AsSource;

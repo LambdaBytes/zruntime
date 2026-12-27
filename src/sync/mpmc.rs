@@ -199,13 +199,11 @@
 //! [`mpsc`]: https://docs.rs/tokio/1.53.1/tokio/sync/mpsc/index.html
 
 use std::{
-    any::Any,
     collections::VecDeque,
     error, fmt,
     future::Future,
     mem,
     num::NonZeroUsize,
-    panic::{self, AssertUnwindSafe},
     pin::Pin,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
     task::{Context, Poll},
@@ -216,7 +214,10 @@ use futures_core::{
     stream::{FusedStream, Stream},
 };
 
-use crate::sync::{Event, EventListener};
+use crate::{
+    sync::{Event, EventListener},
+    unwind::run_both,
+};
 
 /// Creates a channel that holds at most `cap` messages.
 ///
@@ -1508,67 +1509,4 @@ impl<T> State<T> {
 /// that none did.
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-/// Runs `first`, and then `second`, even where `first` panics.
-///
-/// For what the channel runs once it has let go of its lock: the notifications of its events and
-/// the drops of its messages and listeners. Each runs somebody else's code, a waker or a message's
-/// `Drop`, and one that panics is not to leave the rest undone, an operation waiting for a
-/// notification that never comes or a message never dropped. Three steps nest as
-/// `run_both(a, || run_both(b, c))`.
-///
-/// Where `first` panics, `second` runs as that panic unwinds, under `catch_unwind`: a panic of its
-/// own is caught there, rather than unwinding out of a drop already unwinding, which would abort
-/// the process, and the first panic goes on to the caller. Where `first` does not panic, `second`
-/// runs as any call does, and so does a panic of its own. That path costs nothing beyond the two
-/// calls, which inline: a send makes it on every message.
-fn run_both<A, B>(first: A, second: B)
-where
-    A: FnOnce(),
-    B: FnOnce(),
-{
-    let mut on_unwind = OnUnwind(Some(second));
-    first();
-    if let Some(second) = on_unwind.0.take() {
-        second();
-    }
-}
-
-/// A step that runs if a panic unwinds past it, unless it was taken out to run before.
-///
-/// A panic of the step's own is caught, and its payload disposed of: the first panic is the one
-/// that goes on to the caller.
-struct OnUnwind<F>(Option<F>)
-where
-    F: FnOnce();
-
-impl<F> Drop for OnUnwind<F>
-where
-    F: FnOnce(),
-{
-    fn drop(&mut self) {
-        // Still here only as a panic unwinds: [`run_both`] takes it out to run otherwise.
-        if let Some(step) = self.0.take()
-            && let Err(panic) = panic::catch_unwind(AssertUnwindSafe(step))
-        {
-            dispose(panic);
-        }
-    }
-}
-
-/// Drops the payload of a panic that is to go no further, with a panic of its destructor caught.
-///
-/// The payload is somebody else's value, and its `Drop` may panic in turn: out of the drop of an
-/// [`OnUnwind`], as the first panic unwinds, that would abort the process. The payload of such a
-/// second panic is dropped too, the same way, and only one that panics a third time is leaked, so
-/// as not to follow a chain of destructors that each panic. The scheduler has a function like this
-/// one too, but this module does not use it: the runtime may be left out of the build.
-fn dispose(payload: Box<dyn Any + std::marker::Send>) {
-    let Err(payload) = panic::catch_unwind(AssertUnwindSafe(move || drop(payload))) else {
-        return;
-    };
-    if let Err(payload) = panic::catch_unwind(AssertUnwindSafe(move || drop(payload))) {
-        mem::forget(payload);
-    }
 }
