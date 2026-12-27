@@ -323,6 +323,27 @@ fn overflow() {
     assert_eq!(r1.try_recv().unwrap(), 9);
 }
 
+in_both_flavours! {
+    /// Each time a receiver falls behind, it is told how many messages it missed since the last one
+    /// that it got.
+    fn a_receiver_is_told_how_many_messages_it_missed() {
+        let (mut s, mut r) = broadcast::channel(cap(1));
+        s.set_overflow(true);
+        for i in 0..3 {
+            s.try_broadcast(i).unwrap();
+        }
+        assert_eq!(r.try_recv(), Err(TryRecvError::Overflowed(2)));
+        assert_eq!(r.try_recv(), Ok(2));
+
+        for i in 3..7 {
+            s.try_broadcast(i).unwrap();
+        }
+        assert_eq!(r.try_recv(), Err(TryRecvError::Overflowed(3)));
+        assert_eq!(r.try_recv(), Ok(6));
+        assert_eq!(r.try_recv(), Err(TryRecvError::Empty));
+    }
+}
+
 #[test]
 #[timeout(10000)]
 fn open_channel() {
@@ -569,6 +590,29 @@ in_both_flavours! {
 }
 
 in_both_flavours! {
+    /// The clone of a receiver has the same messages to get as that receiver, and each message
+    /// stays in the channel until both have it.
+    fn a_cloned_receiver_gets_the_messages_that_wait_for_the_original() {
+        let (s, mut r) = broadcast::channel(cap(3));
+        for i in 1..=3 {
+            s.try_broadcast(i).unwrap();
+        }
+        assert_eq!(r.try_recv(), Ok(1));
+        assert_eq!(s.len(), 2);
+        let mut clone = r.clone();
+
+        assert_eq!(r.try_recv(), Ok(2));
+        assert_eq!(s.len(), 2);
+        assert_eq!(clone.try_recv(), Ok(2));
+        assert_eq!(s.len(), 1);
+        assert_eq!(clone.try_recv(), Ok(3));
+        assert_eq!(s.len(), 1);
+        assert_eq!(r.try_recv(), Ok(3));
+        assert!(s.is_empty());
+    }
+}
+
+in_both_flavours! {
     fn a_waiting_sender_is_woken_by_a_receiver_making_room() {
         let (s, mut r) = broadcast::channel(cap(1));
         s.try_broadcast(1).unwrap();
@@ -580,6 +624,28 @@ in_both_flavours! {
 
         // Receiving the message in the channel makes room, which wakes the sender.
         assert_eq!(r.try_recv(), Ok(1));
+        assert!(flag.woken());
+        assert_eq!(poll(&mut send, &waker), Poll::Ready(Ok(None)));
+        assert_eq!(r.try_recv(), Ok(2));
+    }
+}
+
+in_both_flavours! {
+    /// A receiver that is dropped wakes a waiting sender only if it was the last one to want a
+    /// message: the message leaves the channel, and the sender gets its room.
+    fn a_dropped_receiver_wakes_a_waiting_sender_if_it_makes_room() {
+        let (s, mut r) = broadcast::channel(cap(1));
+        let (r2, r3) = (r.clone(), r.clone());
+        s.try_broadcast(1).unwrap();
+
+        let (flag, waker) = Flag::new();
+        let mut send = s.broadcast(2);
+        assert_eq!(poll(&mut send, &waker), Poll::Pending);
+        assert_eq!(r.try_recv(), Ok(1));
+        drop(r2);
+        assert!(!flag.woken());
+
+        drop(r3);
         assert!(flag.woken());
         assert_eq!(poll(&mut send, &waker), Poll::Ready(Ok(None)));
         assert_eq!(r.try_recv(), Ok(2));
@@ -976,20 +1042,26 @@ in_both_flavours! {
 }
 
 in_both_flavours! {
-    fn dropping_the_last_active_receiver_wakes_a_sender_waiting_for_room() {
+    fn dropping_the_last_active_receiver_wakes_all_the_senders_waiting_for_room() {
         let (mut s, r) = broadcast::channel(cap(1));
         let _inactive = r.clone().deactivate();
         s.set_await_active(false);
         s.try_broadcast(1).unwrap();
 
-        let (flag, waker) = Flag::new();
-        let mut send = s.broadcast(2);
-        assert_eq!(poll(&mut send, &waker), Poll::Pending);
-        assert!(!flag.woken());
+        let (flag_a, waker_a) = Flag::new();
+        let (flag_b, waker_b) = Flag::new();
+        let mut send_a = s.broadcast(2);
+        let mut send_b = s.broadcast(3);
+        assert_eq!(poll(&mut send_a, &waker_a), Poll::Pending);
+        assert_eq!(poll(&mut send_b, &waker_b), Poll::Pending);
+        assert!(!flag_a.woken());
+        assert!(!flag_b.woken());
 
         drop(r);
-        assert!(flag.woken());
-        assert_eq!(poll(&mut send, &waker), Poll::Ready(Err(SendError(2))));
+        assert!(flag_a.woken());
+        assert!(flag_b.woken());
+        assert_eq!(poll(&mut send_a, &waker_a), Poll::Ready(Err(SendError(2))));
+        assert_eq!(poll(&mut send_b, &waker_b), Poll::Ready(Err(SendError(3))));
         assert!(!s.is_closed());
     }
 }
