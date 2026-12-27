@@ -7,8 +7,8 @@ use std::{error, fmt};
 /// It means that the channel is closed, or that there are no active receivers and
 /// [`Sender::set_await_active`] turned off waiting for one.
 ///
-/// [`Sender::broadcast`]: crate::sync::broadcast::Sender::broadcast
-/// [`Sender::set_await_active`]: crate::sync::broadcast::Sender::set_await_active
+/// [`Sender::broadcast`]: super::Sender::broadcast
+/// [`Sender::set_await_active`]: super::Sender::set_await_active
 #[derive(PartialEq, Eq, Clone, Copy)]
 pub struct SendError<T>(pub T);
 
@@ -36,7 +36,7 @@ impl<T> fmt::Display for SendError<T> {
 /// The error returned by [`Sender::try_broadcast`]. Each variant holds the message that was not
 /// sent.
 ///
-/// [`Sender::try_broadcast`]: crate::sync::broadcast::Sender::try_broadcast
+/// [`Sender::try_broadcast`]: super::Sender::try_broadcast
 #[derive(PartialEq, Eq, Clone, Copy)]
 pub enum TrySendError<T> {
     /// The channel is full and overflow mode is off.
@@ -108,7 +108,7 @@ impl<T> fmt::Display for TrySendError<T> {
 
 /// The error returned by [`Receiver::recv`].
 ///
-/// [`Receiver::recv`]: crate::sync::broadcast::Receiver::recv
+/// [`Receiver::recv`]: super::Receiver::recv
 #[derive(PartialEq, Eq, Clone, Copy, Debug)]
 pub enum RecvError {
     /// Messages were dropped from the channel before this receiver got to them, in overflow mode or
@@ -135,7 +135,7 @@ impl fmt::Display for RecvError {
 
 /// The error returned by [`Receiver::try_recv`].
 ///
-/// [`Receiver::try_recv`]: crate::sync::broadcast::Receiver::try_recv
+/// [`Receiver::try_recv`]: super::Receiver::try_recv
 #[derive(PartialEq, Eq, Clone, Copy, Debug)]
 pub enum TryRecvError {
     /// Messages were dropped from the channel before this receiver got to them, in overflow mode or

@@ -1,6 +1,6 @@
 // Moved from the async-broadcast crate; see `LICENSE` for its copyright notices.
 
-//! An async multi-producer multi-consumer broadcast channel.
+//! An async multi-producer multi-consumer broadcast channel that threads can share.
 //!
 //! Every receiver gets a clone of every message sent on the channel, so the message type must
 //! implement [`Clone`].
@@ -18,6 +18,9 @@
 //! [`InactiveReceiver`] counts as a receiver here: it keeps the channel open. [`Sender::close`] and
 //! [`Receiver::close`] also close the channel. A closed channel accepts no new messages, but
 //! receivers can still receive the messages that are left.
+//!
+//! If every sender and receiver stays on one thread, use the channel of
+//! [`zruntime::broadcast`](crate::broadcast). It has the same API, and costs less.
 //!
 //! # Examples
 //!

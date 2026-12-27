@@ -847,8 +847,98 @@ struct AnEventForOneThreadStaysOnItsThread;
 #[cfg(all(doctest, feature = "lock"))]
 struct LocksAreAsSendAndSyncAsTheirValues;
 
-/// The ends of a channel for the tasks of one thread stay on that thread, whatever its messages:
-/// they hold it with nothing to keep two threads apart. Its sender is neither `Send`...
+/// The ends of a broadcast channel for the tasks of one thread stay on that thread, whatever its
+/// messages: they hold it with nothing to keep two threads apart. Its sender is neither `Send`...
+///
+/// ```compile_fail
+/// fn sent<T>()
+/// where
+///     T: Send,
+/// {
+/// }
+///
+/// sent::<zruntime::broadcast::Sender<u8>>();
+/// ```
+///
+/// ...nor `Sync`...
+///
+/// ```compile_fail
+/// fn shared<T>()
+/// where
+///     T: Sync,
+/// {
+/// }
+///
+/// shared::<zruntime::broadcast::Sender<u8>>();
+/// ```
+///
+/// ...and its receiver is neither `Send`...
+///
+/// ```compile_fail
+/// fn sent<T>()
+/// where
+///     T: Send,
+/// {
+/// }
+///
+/// sent::<zruntime::broadcast::Receiver<u8>>();
+/// ```
+///
+/// ...nor `Sync`...
+///
+/// ```compile_fail
+/// fn shared<T>()
+/// where
+///     T: Sync,
+/// {
+/// }
+///
+/// shared::<zruntime::broadcast::Receiver<u8>>();
+/// ```
+///
+/// ...and nor is an inactive one `Send`...
+///
+/// ```compile_fail
+/// fn sent<T>()
+/// where
+///     T: Send,
+/// {
+/// }
+///
+/// sent::<zruntime::broadcast::InactiveReceiver<u8>>();
+/// ```
+///
+/// ...nor `Sync`...
+///
+/// ```compile_fail
+/// fn shared<T>()
+/// where
+///     T: Sync,
+/// {
+/// }
+///
+/// shared::<zruntime::broadcast::InactiveReceiver<u8>>();
+/// ```
+///
+/// ...while the ends of such a channel of `sync` are all both, which is what says the checks above
+/// fail for the reason they were written for and no other.
+///
+/// ```
+/// fn sent_and_shared<T>()
+/// where
+///     T: Send + Sync,
+/// {
+/// }
+///
+/// sent_and_shared::<zruntime::sync::broadcast::Sender<u8>>();
+/// sent_and_shared::<zruntime::sync::broadcast::Receiver<u8>>();
+/// sent_and_shared::<zruntime::sync::broadcast::InactiveReceiver<u8>>();
+/// ```
+#[cfg(all(doctest, feature = "broadcast"))]
+struct ABroadcastChannelForOneThreadStaysOnItsThread;
+
+/// The ends of an MPMC channel for the tasks of one thread stay on that thread, whatever its
+/// messages: they hold it with nothing to keep two threads apart. Its sender is neither `Send`...
 ///
 /// ```compile_fail
 /// fn sent<T>()
@@ -910,7 +1000,7 @@ struct LocksAreAsSendAndSyncAsTheirValues;
 /// sent_and_shared::<zruntime::sync::mpmc::Receiver<u8>>();
 /// ```
 #[cfg(all(doctest, feature = "mpmc"))]
-struct AChannelForOneThreadStaysOnItsThread;
+struct AnMpmcChannelForOneThreadStaysOnItsThread;
 
 /// A channel of `sync` moves its messages from the threads that send them to those that receive,
 /// so an end of it may go to another thread, or be shared with one, only where its messages may be
