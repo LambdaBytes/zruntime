@@ -28,6 +28,8 @@ mod driver;
 mod event;
 #[cfg(feature = "fs")]
 pub mod fs;
+#[cfg(feature = "lock")]
+mod lock;
 #[cfg(feature = "runtime")]
 mod log;
 #[cfg(feature = "runtime")]

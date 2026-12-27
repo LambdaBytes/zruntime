@@ -47,7 +47,10 @@ use std::{
 use futures::executor::block_on;
 use ntest::timeout;
 
-use crate::sync::lock::{Mutex, MutexGuard, PATIENCE, RwLock, RwLockWriteGuard};
+use crate::{
+    lock::patience::PATIENCE,
+    sync::lock::{Mutex, MutexGuard, RwLock, RwLockWriteGuard},
+};
 
 mod barrier;
 mod once_cell;

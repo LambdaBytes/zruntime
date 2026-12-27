@@ -12,8 +12,7 @@ use std::{
     },
 };
 
-use super::WaitStart;
-use crate::sync::Event;
+use crate::{lock::patience::WaitStart, sync::Event};
 
 /// An async semaphore: a count of permits that tasks take and give back.
 ///

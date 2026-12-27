@@ -14,8 +14,7 @@ use std::{
     },
 };
 
-use super::WaitStart;
-use crate::sync::Event;
+use crate::{lock::patience::WaitStart, sync::Event};
 
 /// A mutual-exclusion lock whose `lock` future waits without blocking the thread.
 ///
