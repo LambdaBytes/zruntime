@@ -5,6 +5,34 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.3.0 - 2026-12-27
+
+### ✨ Added
+- Add an `Event` for the tasks of one thread, with no atomics of its own.
+- Add an MPMC channel for the tasks of one thread.
+- Add a broadcast channel for the tasks of one thread.
+- Add locks for the tasks of one thread, whose guards that own their lock come from `lock_rc`,
+  `read_rc`, `write_rc` and `acquire_rc`.
+
+### 💥 Breaking
+- Move `Event`, `EventListener`, `broadcast`, `lock` and `mpmc` to `zruntime::sync`, so code that
+  shares them between threads now has to import them from there. What has these names at the root of
+  the crate is now for the tasks of one thread.
+
+### 📦 Dependencies
+- Update windows-sys to 0.101.0.
+- Adapt the poller to the `pollfd` of libc 0.2.192 on NuttX. #96
+
+### 📝 Documentation
+- Document both flavours of the event, the channels and the locks.
+- Document that a message's `clone` must not use its broadcast channel.
+- Correct the docs on `SIGPIPE` on Apple's platforms.
+
+### 🐛 Fixed
+- Wake every sender that waits, not just one, once a broadcast channel in overflow mode has an
+  active receiver. The others could wait for good.
+- Accept Unix connections whose peer has gone on Apple's platforms.
+
 ## 0.2.5 - 2026-12-11
 
 ### ♻️ Changed
