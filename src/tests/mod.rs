@@ -12,25 +12,25 @@
 //! the `net::unix` module for a `send_to`, which counts for itself. `AsyncIo`, the async handle of
 //! any source a runtime watches, is tested in the `async_io` module, in both flavours wherever the
 //! test means the same in each. An event and its listeners, which need no runtime, are tested in
-//! the `event` module. The event comes in two flavours too, for one thread and for several, and is
-//! tested in both wherever the test means the same in each, with the help of the `flavours` module.
-//! What the type system is to rule out — a local runtime's handles leaving their thread, and an
-//! event for one thread leaving its own, a shared runtime taking a future or a source that could
-//! not follow it to another, a lock or a channel handing its value or its messages to a thread that
-//! could not own them, the future of blocking work doing the same with the value it resolves to,
-//! and an adapter of a blocking handle with its handle — can only be shown by code that does not
-//! compile, so it is shown here, by the doc tests of the items below. The broadcast channel, the
-//! MPMC channel and the locks, built on the event, are tested in the `broadcast`, `mpmc` and `lock`
-//! modules. Blocking work, which needs neither the runtime nor the event, is tested in the
-//! `unblock` module, and the filesystem access of the `fs` module, which needs no runtime either,
-//! in the `fs` module. The sockets of the `net` module are tested in the `net` module, one family
-//! of them to a module there, in both flavours wherever the test means the same in each. The child
-//! processes of the `process` module, built on a runtime and on blocking work, are tested in the
-//! `process` module, in both flavours wherever the test means the same in each. The signals of the
-//! `signal` module are tested in the `signal` module where the tests call the handler themselves,
-//! as the OS would. The tests that send the process real signals, on unix, are a binary of their
-//! own, `tests/signal.rs`: what handles a signal is set for the process as a whole, and would reach
-//! every test of this one.
+//! the `event` module. What the type system is to rule out — a local runtime's handles leaving
+//! their thread, and an event, a lock or a channel for one thread leaving theirs, a shared runtime
+//! taking a future or a source that could not follow it to another, a lock or a channel of `sync`
+//! handing its value or its messages to a thread that could not own them, the future of blocking
+//! work doing the same with the value it resolves to, and an adapter of a blocking handle with its
+//! handle — can only be shown by code that does not compile, so it is shown here, by the doc tests
+//! of the items below. The broadcast channel, the MPMC channel and the locks, built on the event,
+//! are tested in the `broadcast`, `mpmc` and `lock` modules. The event, the channels and the locks
+//! come in two flavours, for one thread and for several, and are tested in both wherever the test
+//! means the same in each, with the help of the `flavours` module. Blocking work, which needs
+//! neither the runtime nor the event, is tested in the `unblock` module, and the filesystem access
+//! of the `fs` module, which needs no runtime either, in the `fs` module. The sockets of the `net`
+//! module are tested in the `net` module, one family of them to a module there, in both flavours
+//! wherever the test means the same in each. The child processes of the `process` module, built on
+//! a runtime and on blocking work, are tested in the `process` module, in both flavours wherever
+//! the test means the same in each. The signals of the `signal` module are tested in the `signal`
+//! module where the tests call the handler themselves, as the OS would. The tests that send the
+//! process real signals, on unix, are a binary of their own, `tests/signal.rs`: what handles a
+//! signal is set for the process as a whole, and would reach every test of this one.
 //!
 //! The runtime and the event are features of their own, and a build may have either without the
 //! other. A test of the runtime that uses an event to know that something happened is built only

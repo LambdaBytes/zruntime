@@ -26,20 +26,22 @@ default = ["runtime", "event", "tracing"]
 # `AsyncIo`, the async counterpart of a non-blocking I/O handle; `futures-core` gives an interval
 # timer its `Stream` impl, and `futures-io` gives `AsyncIo` its `AsyncRead` and `AsyncWrite` impls.
 runtime = ["dep:libc", "dep:windows-sys", "dep:futures-core", "dep:futures-io"]
-# `Event` and `EventListener` in the `sync` module, which need no runtime.
+# `Event` and `EventListener`, which need no runtime. This feature, `broadcast`, `mpmc` and `lock`
+# each give two flavours: one for the tasks of one thread, at the root of the crate, and one that
+# threads can share, in the `sync` module.
 event = []
 # Logs through `tracing`; a build without it emits no log events.
 tracing = ["dep:tracing"]
 # Per-thread shared runtimes: `SharedRuntime::current()`, the free `block_on`, and the helper
 # thread that keeps their work moving in between `block_on` calls.
 helper = ["runtime"]
-# The `sync::broadcast` module: an async multi-producer multi-consumer broadcast channel.
+# The `broadcast` module: an async multi-producer multi-consumer broadcast channel.
 broadcast = ["event", "dep:futures-core"]
-# The `sync::mpmc` module: an async multi-producer multi-consumer channel, each of whose messages
-# one receiver gets.
+# The `mpmc` module: an async multi-producer multi-consumer channel, each of whose messages one
+# receiver gets.
 mpmc = ["event", "dep:futures-core"]
-# The `sync::lock` module: an async mutex, readers-writer lock and semaphore, a barrier, and a cell
-# that is set once, which need no runtime.
+# The `lock` module: an async mutex, readers-writer lock and semaphore, a barrier, and a cell that
+# is set once, which need no runtime.
 lock = ["event"]
 # `unblock`: blocking work run on a pool of threads, out of the way of the async tasks, and
 # `Unblock`, which gives a blocking I/O handle the async I/O traits through it; needs no runtime.

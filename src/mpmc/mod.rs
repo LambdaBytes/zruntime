@@ -140,6 +140,27 @@
 //!
 //! The `broadcast` module requires the `broadcast` feature.
 //!
+//! # Performance
+//!
+//! Benchmarks compared this channel with that of [`sync::mpmc`](crate::sync::mpmc), both used on
+//! one thread, by the same code. The messages are `u64`s. The machine is a shared x86-64 one with
+//! four cores. In the rows with tasks, each sender sends 10,000 messages, the tasks run on a
+//! [`LocalRuntime`], and the row times all of the messages. The times are medians.
+//!
+//! | What is timed                                         | `mpmc` | `sync::mpmc` |
+//! |-------------------------------------------------------|-------:|-------------:|
+//! | A send and a receive, capacity 1                      |  19 ns |        50 ns |
+//! | A send and a receive, unbounded                       |  17 ns |        50 ns |
+//! | 1024 `try_send`s then 1024 `try_recv`s, capacity 1024 | 6.7 µs |        39 µs |
+//! | 1024 `try_send`s then 1024 `try_recv`s, unbounded     | 6.5 µs |        39 µs |
+//! | 4 sender tasks and 1 receiver task, capacity 16       | 1.6 ms |       4.0 ms |
+//! | 4 sender and 4 receiver tasks, capacity 16            | 2.0 ms |       4.9 ms |
+//!
+//! The documentation of [`sync::mpmc`](crate::sync::mpmc) compares the channel of that module with
+//! those of other crates. Its times on one thread are from another run, and so differ a little from
+//! these. Its times of tasks are not comparable with these, because its tasks run on a tokio
+//! runtime with four workers.
+//!
 //! [`Stream`]: futures_core::Stream
 //! [`broadcast`]: https://docs.rs/zruntime/latest/zruntime/broadcast/index.html
 //! [`LocalRuntime`]: https://docs.rs/zruntime/latest/zruntime/type.LocalRuntime.html

@@ -1,7 +1,7 @@
-//! What the tests of the event share to run in both flavours, the one for the tasks of one thread
-//! and the one of `sync`: the macro that writes a test in both, and what lets one put a value that
-//! stays on its thread, such as an event for one thread or a listener of one, in a waker, which has
-//! to be [`Send`] and [`Sync`].
+//! What the tests of the event, the channels and the locks share to run in both flavours, the one
+//! for the tasks of one thread and the one of `sync`: the macro that writes a test in both, and
+//! what lets one put a value that stays on its thread, such as an event for one thread or a
+//! listener of one, in a waker, which has to be [`Send`] and [`Sync`].
 
 use std::{
     mem::ManuallyDrop,
