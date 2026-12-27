@@ -30,6 +30,8 @@ pub mod fs;
 mod log;
 #[cfg(feature = "runtime")]
 mod mode;
+#[cfg(feature = "mpmc")]
+mod mpmc;
 #[cfg(any(feature = "tcp", feature = "udp", all(feature = "unix", unix)))]
 pub mod net;
 #[cfg(feature = "runtime")]

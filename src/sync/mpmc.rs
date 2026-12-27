@@ -199,10 +199,8 @@
 //! [`mpsc`]: https://docs.rs/tokio/1.53.1/tokio/sync/mpsc/index.html
 
 use std::{
-    collections::VecDeque,
-    error, fmt,
+    fmt,
     future::Future,
-    mem,
     num::NonZeroUsize,
     pin::Pin,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
@@ -214,7 +212,9 @@ use futures_core::{
     stream::{FusedStream, Stream},
 };
 
+pub use crate::mpmc::{RecvError, SendError, TryRecvError, TrySendError};
 use crate::{
+    mpmc::state::State,
     sync::{Event, EventListener},
     unwind::run_both,
 };
@@ -396,7 +396,7 @@ impl<T> Sender<T> {
     /// assert!(s.is_closed());
     /// ```
     pub fn is_closed(&self) -> bool {
-        lock(&self.channel.state).closed
+        lock(&self.channel.state).is_closed()
     }
 
     /// Whether the channel holds no messages.
@@ -413,7 +413,7 @@ impl<T> Sender<T> {
     /// assert!(!s.is_empty());
     /// ```
     pub fn is_empty(&self) -> bool {
-        lock(&self.channel.state).queue.is_empty()
+        lock(&self.channel.state).is_empty()
     }
 
     /// Whether the channel holds as many messages as its capacity.
@@ -461,7 +461,7 @@ impl<T> Sender<T> {
     /// assert_eq!(s.len(), 1);
     /// ```
     pub fn len(&self) -> usize {
-        lock(&self.channel.state).queue.len()
+        lock(&self.channel.state).len()
     }
 
     /// The maximum number of messages the channel holds, or `None` if it is unbounded.
@@ -480,7 +480,7 @@ impl<T> Sender<T> {
     /// assert_eq!(s.capacity(), None);
     /// ```
     pub fn capacity(&self) -> Option<NonZeroUsize> {
-        lock(&self.channel.state).capacity
+        lock(&self.channel.state).capacity()
     }
 
     /// The number of senders of the channel.
@@ -500,7 +500,7 @@ impl<T> Sender<T> {
     /// assert_eq!(s1.sender_count(), 1);
     /// ```
     pub fn sender_count(&self) -> usize {
-        lock(&self.channel.state).senders
+        lock(&self.channel.state).senders()
     }
 
     /// The number of receivers of the channel.
@@ -520,7 +520,7 @@ impl<T> Sender<T> {
     /// assert_eq!(s.receiver_count(), 0);
     /// ```
     pub fn receiver_count(&self) -> usize {
-        lock(&self.channel.state).receivers
+        lock(&self.channel.state).receivers()
     }
 }
 
@@ -545,7 +545,7 @@ impl<T> Clone for Sender<T> {
     /// assert_eq!(r.try_recv(), Err(TryRecvError::Closed));
     /// ```
     fn clone(&self) -> Self {
-        lock(&self.channel.state).senders += 1;
+        lock(&self.channel.state).add_sender();
 
         Sender {
             channel: self.channel.clone(),
@@ -555,12 +555,7 @@ impl<T> Clone for Sender<T> {
 
 impl<T> Drop for Sender<T> {
     fn drop(&mut self) {
-        let closed = {
-            let mut state = lock(&self.channel.state);
-            state.senders -= 1;
-
-            state.senders == 0 && state.close()
-        };
+        let closed = lock(&self.channel.state).remove_sender();
 
         if closed {
             self.channel.notify_closed();
@@ -716,7 +711,7 @@ impl<T> Receiver<T> {
     /// assert!(r.is_closed());
     /// ```
     pub fn is_closed(&self) -> bool {
-        lock(&self.channel.state).closed
+        lock(&self.channel.state).is_closed()
     }
 
     /// Whether the channel holds no messages.
@@ -733,7 +728,7 @@ impl<T> Receiver<T> {
     /// assert!(!r.is_empty());
     /// ```
     pub fn is_empty(&self) -> bool {
-        lock(&self.channel.state).queue.is_empty()
+        lock(&self.channel.state).is_empty()
     }
 
     /// Whether the channel holds as many messages as its capacity.
@@ -776,7 +771,7 @@ impl<T> Receiver<T> {
     /// assert_eq!(r.len(), 1);
     /// ```
     pub fn len(&self) -> usize {
-        lock(&self.channel.state).queue.len()
+        lock(&self.channel.state).len()
     }
 
     /// The maximum number of messages the channel holds, or `None` if it is unbounded.
@@ -795,7 +790,7 @@ impl<T> Receiver<T> {
     /// assert_eq!(r.capacity(), None);
     /// ```
     pub fn capacity(&self) -> Option<NonZeroUsize> {
-        lock(&self.channel.state).capacity
+        lock(&self.channel.state).capacity()
     }
 
     /// The number of senders of the channel.
@@ -813,7 +808,7 @@ impl<T> Receiver<T> {
     /// assert_eq!(r.sender_count(), 0);
     /// ```
     pub fn sender_count(&self) -> usize {
-        lock(&self.channel.state).senders
+        lock(&self.channel.state).senders()
     }
 
     /// The number of receivers of the channel.
@@ -833,7 +828,7 @@ impl<T> Receiver<T> {
     /// assert_eq!(r1.receiver_count(), 1);
     /// ```
     pub fn receiver_count(&self) -> usize {
-        lock(&self.channel.state).receivers
+        lock(&self.channel.state).receivers()
     }
 }
 
@@ -857,7 +852,7 @@ impl<T> Clone for Receiver<T> {
     /// assert_eq!(r1.try_recv(), Err(TryRecvError::Empty));
     /// ```
     fn clone(&self) -> Self {
-        lock(&self.channel.state).receivers += 1;
+        lock(&self.channel.state).add_receiver();
 
         Receiver {
             channel: self.channel.clone(),
@@ -872,16 +867,7 @@ impl<T> Drop for Receiver<T> {
         // somebody else's code runs below: the waker the stream's listener holds, the wakers of
         // the operations waiting, and the `Drop` of the messages left. Each may panic, and none is
         // to leave the channel counting a receiver that is gone.
-        let (closed, left) = {
-            let mut state = lock(&self.channel.state);
-            state.receivers -= 1;
-            if state.receivers > 0 {
-                (false, VecDeque::new())
-            } else {
-                // Nothing can receive the messages any more, and no sender can make a receiver.
-                (state.close(), mem::take(&mut state.queue))
-            }
-        };
+        let (closed, left) = lock(&self.channel.state).remove_receiver();
 
         let listener = self.listener.take();
         run_both(
@@ -950,9 +936,7 @@ impl<T> Stream for Receiver<T> {
 
 impl<T> FusedStream for Receiver<T> {
     fn is_terminated(&self) -> bool {
-        let state = lock(&self.channel.state);
-
-        state.closed && state.queue.is_empty()
+        lock(&self.channel.state).is_drained()
     }
 }
 
@@ -1100,143 +1084,11 @@ impl<T> fmt::Debug for Recv<'_, T> {
     }
 }
 
-/// The error returned by a [`Sender::send`] that failed because the channel is closed.
-///
-/// It holds the message that was not sent.
-#[derive(PartialEq, Eq, Clone, Copy)]
-pub struct SendError<T>(pub T);
-
-impl<T> SendError<T> {
-    /// The message that was not sent.
-    pub fn into_inner(self) -> T {
-        self.0
-    }
-}
-
-impl<T> error::Error for SendError<T> {}
-
-impl<T> fmt::Debug for SendError<T> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("SendError(..)")
-    }
-}
-
-impl<T> fmt::Display for SendError<T> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("the channel is closed")
-    }
-}
-
-/// The error returned by a [`Sender::try_send`] that failed.
-///
-/// It holds the message that was not sent.
-#[derive(PartialEq, Eq, Clone, Copy)]
-pub enum TrySendError<T> {
-    /// The channel is full but not closed.
-    Full(T),
-    /// The channel is closed.
-    Closed(T),
-}
-
-impl<T> TrySendError<T> {
-    /// The message that was not sent.
-    pub fn into_inner(self) -> T {
-        match self {
-            TrySendError::Full(msg) | TrySendError::Closed(msg) => msg,
-        }
-    }
-
-    /// Whether the channel is full but not closed.
-    pub fn is_full(&self) -> bool {
-        matches!(self, TrySendError::Full(_))
-    }
-
-    /// Whether the channel is closed.
-    pub fn is_closed(&self) -> bool {
-        matches!(self, TrySendError::Closed(_))
-    }
-}
-
-impl<T> error::Error for TrySendError<T> {}
-
-impl<T> fmt::Debug for TrySendError<T> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            TrySendError::Full(_) => f.write_str("Full(..)"),
-            TrySendError::Closed(_) => f.write_str("Closed(..)"),
-        }
-    }
-}
-
-impl<T> fmt::Display for TrySendError<T> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            TrySendError::Full(_) => f.write_str("the channel is full"),
-            TrySendError::Closed(_) => f.write_str("the channel is closed"),
-        }
-    }
-}
-
-/// The error returned by a [`Receiver::recv`] that failed.
-///
-/// The channel is closed and has no message left.
-#[derive(PartialEq, Eq, Clone, Copy, Debug)]
-pub struct RecvError;
-
-impl error::Error for RecvError {}
-
-impl fmt::Display for RecvError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("the channel is closed and has no message left")
-    }
-}
-
-/// The error returned by a [`Receiver::try_recv`] that failed.
-#[derive(PartialEq, Eq, Clone, Copy, Debug)]
-pub enum TryRecvError {
-    /// The channel has no message but is not closed.
-    Empty,
-    /// The channel is closed and has no message left.
-    Closed,
-}
-
-impl TryRecvError {
-    /// Whether the channel has no message but is not closed.
-    pub fn is_empty(&self) -> bool {
-        matches!(self, TryRecvError::Empty)
-    }
-
-    /// Whether the channel is closed and has no message left.
-    pub fn is_closed(&self) -> bool {
-        matches!(self, TryRecvError::Closed)
-    }
-}
-
-impl error::Error for TryRecvError {}
-
-impl fmt::Display for TryRecvError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            TryRecvError::Empty => f.write_str("the channel has no message"),
-            TryRecvError::Closed => f.write_str("the channel is closed and has no message left"),
-        }
-    }
-}
-
 /// Makes a channel with room for `capacity` messages, or for any number if it is `None`, and its
 /// first sender and receiver.
 fn channel<T>(capacity: Option<NonZeroUsize>) -> (Sender<T>, Receiver<T>) {
     let channel = Arc::new(Channel {
-        state: Mutex::new(State {
-            // Empty and unallocated, whatever the capacity. It says how many messages the queue may
-            // hold, not how much room to get for them up front, which would fail for a capacity
-            // as large as `NonZeroUsize::MAX`.
-            queue: VecDeque::new(),
-            capacity,
-            senders: 1,
-            receivers: 1,
-            closed: false,
-        }),
+        state: Mutex::new(State::new(capacity)),
         send_ops: Event::new(),
         recv_ops: Event::new(),
         stream_ops: Event::new(),
@@ -1256,65 +1108,25 @@ fn channel<T>(capacity: Option<NonZeroUsize>) -> (Sender<T>, Receiver<T>) {
 /// What the ends of a channel share: its state, behind a lock, and the three events that tell the
 /// operations waiting on it that the state changed.
 ///
-/// The events sit beside the lock and not behind it, because an operation notifies them only once
-/// it has let go of the lock. A notification wakes tasks, and waking one runs its waker, which is
-/// somebody else's code: it may panic, and it may come straight back to the channel. Run under the
-/// lock, a waker that panics would leave the operation half done, with the poison-tolerant [`lock`]
-/// hiding it, and a waker that came back would deadlock. So each operation locks, changes the
-/// state and decides what to notify, lets go of the lock, notifies, and only then drops any message
-/// that left the channel, which is somebody else's code too.
-///
-/// A panic in any of that leaves the rest of it done. The state is settled before the lock is let
-/// go of, so a sender or receiver dropped is counted out, and the channel closed, whatever panics
-/// after. And every notification is sent, and every message and listener dropped, even where one
-/// before it panics, through [`run_both`]: a waker that panics on one event does not leave an
-/// operation waiting on another for good.
+/// The documentation of the [state's module](crate::mpmc::state) says what each change notifies,
+/// and why the events are no part of the state: an operation notifies them, and drops whatever
+/// left the channel, only once it has let go of the lock. Under the lock, a waker that panics would
+/// leave the operation half done, with the poison-tolerant [`lock`] hiding it, and a waker that
+/// comes back to the channel would deadlock.
 ///
 /// Listening takes no lock either. [`Event`] keeps a notification from slipping in between a
 /// listener being taken and its caller checking what it waits for, as long as whoever notifies has
 /// changed that before it notifies, which is the order every operation here keeps. And every
 /// operation that waits listens first and checks after, as [`Event`] asks: it takes a listener,
-/// tries again, and waits on the listener only if that fails too.
+/// tries again, and waits on the listener only if that fails too. One whose second try succeeds
+/// lets go of its listener, which may have been notified since, and then passes the notification
+/// on.
 ///
 /// The channel listens and notifies without the event's fences, through `Event::listen_unfenced`,
 /// `Event::notify_unfenced` and `Event::notify_additional_unfenced`. Every operation checks what it
 /// waits for under this lock, and every one that changes it does so under this lock and notifies
 /// after: the lock then orders a check after the change, or the listener taken before the check
 /// ahead of the notification.
-///
-/// What a change notifies, and how:
-///
-/// * A message sent is one more for a receiver to take. It notifies `recv_ops` with
-///   `notify_additional(1)`, which reaches one more waiting [`Recv`]. The counting `notify(1)`
-///   would not do: it reaches nobody where a `Recv` was notified already and has not been polled
-///   yet, and that `Recv` takes one message at most, so another one would go on waiting with a
-///   message in the channel. It notifies `stream_ops` as well, in full, for the reason below.
-/// * A message received from a bounded channel is room for one more message. It notifies `send_ops`
-///   with `notify_additional(1)`, for the same reason: one more waiting [`Send`], and whether or
-///   not an earlier one is notified already. An unbounded channel has no sender waiting for room,
-///   so a receive from it notifies nobody.
-/// * A channel closed is news for every operation waiting on it, which are all notified, in full,
-///   on all three events. Only the call that closed it notifies: an operation that listens after
-///   that finds the channel closed by its check, and does not wait.
-///
-/// A receiver's stream waits on `stream_ops`, and not on `recv_ops` as a [`Recv`] does, and every
-/// send notifies every stream waiting there. A stream keeps its listener in the [`Receiver`], from
-/// one poll to the next, and so beyond the life of any one `next()` future that polled it. One that
-/// is notified and then not polled again, because its `next()` lost a `select!` or its task is busy
-/// elsewhere, keeps that notification until it is. Had it waited on `recv_ops`, the notification
-/// could be the one a waiting `Recv` needed for the message sent, which would then wait with the
-/// message in the channel, possibly for good. With the streams on an event of their own, and all of
-/// them notified by every send, a stream never holds a notification anybody else needs: each one is
-/// woken for each message, the one that polls first gets it, and the others find the channel empty
-/// again and wait for the next.
-///
-/// A [`Send`] or a [`Recv`] that completes, either way, lets go of its listener before it returns,
-/// so a future kept after that holds no notification. One dropped before it completes passes on the
-/// notification its listener holds, as [`Event`] does for a listener dropped while notified, which
-/// is what a cancelled operation is to do. And one that holds a listener polls it before it tries
-/// again, and not after: a listener that completes has taken its notification, where one dropped
-/// as the try succeeds would pass it on to the next operation waiting, for a wakeup it has no use
-/// for.
 ///
 /// Every send and every receive writes the word of `state`'s lock and the length of its queue, a
 /// receive its head too, from whichever thread it runs on, so the cache line that holds them moves
@@ -1341,17 +1153,7 @@ impl<T> Channel<T> {
     /// Puts `msg` in the channel if it is open and has room, and tells the receivers waiting for a
     /// message if it did. Otherwise hands `msg` back, in the error.
     fn try_send(&self, msg: T) -> Result<(), TrySendError<T>> {
-        {
-            let mut state = lock(&self.state);
-            if state.closed {
-                return Err(TrySendError::Closed(msg));
-            }
-            if state.is_full() {
-                return Err(TrySendError::Full(msg));
-            }
-
-            state.queue.push_back(msg);
-        }
+        lock(&self.state).push(msg)?;
 
         // Both, even if a waker panics on the first: a stream left unwoken would wait with the
         // message in the channel.
@@ -1372,15 +1174,8 @@ impl<T> Channel<T> {
     fn try_recv(&self) -> Result<T, TryRecvError> {
         let (msg, bounded) = {
             let mut state = lock(&self.state);
-            let Some(msg) = state.queue.pop_front() else {
-                return Err(if state.closed {
-                    TryRecvError::Closed
-                } else {
-                    TryRecvError::Empty
-                });
-            };
 
-            (msg, state.capacity.is_some())
+            (state.pop()?, state.capacity().is_some())
         };
 
         if bounded {
@@ -1424,79 +1219,29 @@ impl<T> Channel<T> {
     }
 
     /// Writes what an end of the channel, named `end`, says of the channel for its `Debug`.
-    ///
-    /// The numbers are copied out under the lock, and written once it is let go of: a `Formatter`
-    /// is somebody else's code, which may panic, and may come back to the channel.
     fn fmt_end(&self, end: &str, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let (len, capacity, senders, receivers, closed) = {
-            let state = lock(&self.state);
+        let summary = lock(&self.state).summary();
 
-            (
-                state.queue.len(),
-                state.capacity,
-                state.senders,
-                state.receivers,
-                state.closed,
-            )
-        };
-
-        f.debug_struct(end)
-            .field("len", &len)
-            .field("capacity", &capacity)
-            .field("senders", &senders)
-            .field("receivers", &receivers)
-            .field("closed", &closed)
-            .finish()
+        summary.fmt_end(end, f)
     }
-}
-
-/// What a channel's lock keeps, `queue` first, so that its head and length share a cache line with
-/// the lock's word, whatever order the compiler would choose (see [`Channel`]).
-#[repr(C)]
-struct State<T> {
-    /// The messages in the channel, the oldest first.
-    queue: VecDeque<T>,
-    /// How many messages the channel holds at most, or `None` for any number.
-    capacity: Option<NonZeroUsize>,
-    /// How many [`Sender`]s there are.
-    senders: usize,
-    /// How many [`Receiver`]s there are.
-    receivers: usize,
-    /// Whether the channel is closed.
-    closed: bool,
 }
 
 // What every send and every receive writes lies in the first 64 bytes of a channel, which start a
 // cache line: the lock's own words, which `Mutex` keeps ahead of what it keeps, as it takes a
-// value of any size, and the whole header of the queue, wherever in it the head and the length
-// are. Checked in the tests' build, on every target it is made for, rather than in every build:
-// a lock that grows is a cost to measure, not a reason to fail a build.
+// value of any size, and the whole header of the queue, which the state starts with, wherever in it
+// the head and the length are. Checked in the tests' build, on every target it is made for, rather
+// than in every build: a lock that grows is a cost to measure, not a reason to fail a build.
 #[cfg(test)]
 const _: () = {
     assert!(align_of::<Channel<u64>>() == 64);
-    assert!(mem::offset_of!(Channel<u64>, state) == 0);
-    assert!(mem::offset_of!(State<u64>, queue) == 0);
+    assert!(std::mem::offset_of!(Channel<u64>, state) == 0);
     assert!(
-        size_of::<Mutex<State<u64>>>() - size_of::<State<u64>>() + size_of::<VecDeque<u64>>() <= 64,
+        size_of::<Mutex<State<u64>>>() - size_of::<State<u64>>()
+            + size_of::<std::collections::VecDeque<u64>>()
+            <= 64,
         "what every message writes spans more than one cache line of a channel",
     );
 };
-
-impl<T> State<T> {
-    /// Whether the channel holds as many messages as it may.
-    fn is_full(&self) -> bool {
-        self.capacity
-            .is_some_and(|capacity| self.queue.len() >= capacity.get())
-    }
-
-    /// Closes the channel, and tells whether this call did, and not an earlier one.
-    ///
-    /// The caller that closed it is to notify every waiting operation once it has let go of the
-    /// lock.
-    fn close(&mut self) -> bool {
-        !mem::replace(&mut self.closed, true)
-    }
-}
 
 /// The value behind a lock, taken whether or not a panic poisoned it.
 ///
