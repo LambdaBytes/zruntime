@@ -3,18 +3,19 @@
 //! [`RwLock`] holds a value that any number of readers can share or one writer can use. It gives
 //! out an [`RwLockReadGuard`] or an [`RwLockWriteGuard`], or an [`RwLockReadGuardArc`] or an
 //! [`RwLockWriteGuardArc`], which hold an `Arc` of the lock instead of borrowing it. The
-//! [module documentation](super) describes what all the locks of this crate promise.
+//! [module documentation](super) describes what all the locks of this module promise.
 
 use std::{
     cell::UnsafeCell,
-    fmt, mem,
-    num::NonZeroUsize,
+    fmt,
     ops::{Deref, DerefMut},
     sync::{self, Arc, PoisonError},
 };
 
-use super::WaitStart;
-use crate::Event;
+use crate::{
+    lock::rwlock::state::{Flavour, State, WaitingReader, WaitingWriter},
+    sync::Event,
+};
 
 /// A readers-writer lock whose `read` and `write` futures wait without blocking the thread.
 ///
@@ -25,8 +26,8 @@ use crate::Event;
 ///
 /// The lock needs no runtime and works under any executor. Like [`std::sync::RwLock`], it is `Send`
 /// when `T` is `Send`, and `Sync` when `T` is `Send` and `Sync`. A panic while a guard is held does
-/// not poison it (see [no poisoning](crate::lock#no-poisoning)), and waiting tasks are not served
-/// in arrival order (see [fairness](crate::lock#fairness)).
+/// not poison it (see [no poisoning](super#no-poisoning)), and waiting tasks are not served
+/// in arrival order (see [fairness](super#fairness)).
 ///
 /// # Write preference
 ///
@@ -35,7 +36,7 @@ use crate::Event;
 ///
 /// To keep a stream of writers from locking readers out in turn, a reader that has waited for a
 /// while is let in the next time no writer holds the lock, ahead of the waiting writers (see
-/// [fairness](crate::lock#fairness)). No writer takes the lock until that reader is in, even if the
+/// [fairness](super#fairness)). No writer takes the lock until that reader is in, even if the
 /// lock is free.
 ///
 /// A writer counts as waiting from the first poll of its [`write`](RwLock::write) future until the
@@ -51,7 +52,7 @@ use crate::Event;
 ///
 /// ```
 /// use futures::executor::block_on;
-/// use zruntime::lock::RwLock;
+/// use zruntime::sync::lock::RwLock;
 ///
 /// let lock = RwLock::new(0);
 ///
@@ -65,7 +66,7 @@ pub struct RwLock<T>
 where
     T: ?Sized,
 {
-    state: sync::Mutex<RwState>,
+    state: sync::Mutex<State>,
     /// Where readers wait, and `writer_may_enter` where writers wait. Both are listened to and
     /// notified without their fences, through `Event::listen_unfenced` and
     /// `Event::notify_unfenced`: every check of the state is made under its lock, and every change
@@ -91,7 +92,7 @@ impl<T> RwLock<T> {
     ///
     /// ```
     /// use futures::executor::block_on;
-    /// use zruntime::lock::RwLock;
+    /// use zruntime::sync::lock::RwLock;
     ///
     /// static SETTING: RwLock<&str> = RwLock::new("off");
     ///
@@ -101,12 +102,7 @@ impl<T> RwLock<T> {
     /// ```
     pub const fn new(value: T) -> Self {
         Self {
-            state: sync::Mutex::new(RwState {
-                owner: Owner::Unlocked,
-                writers_waiting: 0,
-                writers_starved: 0,
-                readers_starved: 0,
-            }),
+            state: sync::Mutex::new(State::new()),
             readers_may_enter: Event::new(),
             writer_may_enter: Event::new(),
             value: UnsafeCell::new(value),
@@ -118,7 +114,7 @@ impl<T> RwLock<T> {
     /// # Example
     ///
     /// ```
-    /// use zruntime::lock::RwLock;
+    /// use zruntime::sync::lock::RwLock;
     ///
     /// let lock = RwLock::new(String::from("kept"));
     ///
@@ -140,7 +136,7 @@ where
     ///
     /// A task that holds a read guard must not call this again: see
     /// [write preference](RwLock#write-preference). A reader that has waited for a while is let in
-    /// ahead of the waiting writers: see [fairness](crate::lock#fairness).
+    /// ahead of the waiting writers: see [fairness](super#fairness).
     ///
     /// # Cancel safety
     ///
@@ -151,7 +147,7 @@ where
     ///
     /// ```
     /// use futures::executor::block_on;
-    /// use zruntime::lock::RwLock;
+    /// use zruntime::sync::lock::RwLock;
     ///
     /// let lock = RwLock::new(String::from("shared"));
     ///
@@ -172,7 +168,7 @@ where
     /// releases the lock when it is dropped.
     ///
     /// A free lock is taken at once, even if other writers are waiting for it, unless a waiting
-    /// task is holding newcomers back. See [fairness](crate::lock#fairness).
+    /// task is holding newcomers back. See [fairness](super#fairness).
     ///
     /// # Cancel safety
     ///
@@ -188,7 +184,7 @@ where
     /// use std::{sync::Arc, thread};
     ///
     /// use futures::executor::block_on;
-    /// use zruntime::lock::RwLock;
+    /// use zruntime::sync::lock::RwLock;
     ///
     /// let lock = Arc::new(RwLock::new(0));
     /// let mut guard = block_on(lock.write());
@@ -219,7 +215,7 @@ where
     /// # Example
     ///
     /// ```
-    /// use zruntime::lock::RwLock;
+    /// use zruntime::sync::lock::RwLock;
     ///
     /// let lock = RwLock::new(1);
     ///
@@ -238,12 +234,12 @@ where
     ///
     /// Returns `None` if a reader or a writer holds the lock, or if a waiting task is holding
     /// newcomers back. Other waiting writers do not count: a free lock is taken ahead of them, and
-    /// one of them is woken when this guard is dropped. See [fairness](crate::lock#fairness).
+    /// one of them is woken when this guard is dropped. See [fairness](super#fairness).
     ///
     /// # Example
     ///
     /// ```
-    /// use zruntime::lock::RwLock;
+    /// use zruntime::sync::lock::RwLock;
     ///
     /// let lock = RwLock::new(1);
     ///
@@ -276,7 +272,7 @@ where
     /// use std::{sync::Arc, thread};
     ///
     /// use futures::executor::block_on;
-    /// use zruntime::lock::RwLock;
+    /// use zruntime::sync::lock::RwLock;
     ///
     /// let lock = Arc::new(RwLock::new(String::from("shared")));
     /// let guard = block_on(lock.read_arc());
@@ -301,7 +297,7 @@ where
     /// ```
     /// use std::sync::Arc;
     ///
-    /// use zruntime::lock::RwLock;
+    /// use zruntime::sync::lock::RwLock;
     ///
     /// let lock = Arc::new(RwLock::new(1));
     ///
@@ -330,7 +326,7 @@ where
     /// use std::{sync::Arc, thread};
     ///
     /// use futures::executor::block_on;
-    /// use zruntime::lock::RwLock;
+    /// use zruntime::sync::lock::RwLock;
     ///
     /// let lock = Arc::new(RwLock::new(0));
     /// let mut guard = block_on(lock.write_arc());
@@ -356,7 +352,7 @@ where
     /// ```
     /// use std::sync::Arc;
     ///
-    /// use zruntime::lock::RwLock;
+    /// use zruntime::sync::lock::RwLock;
     ///
     /// let lock = Arc::new(RwLock::new(1));
     ///
@@ -379,7 +375,7 @@ where
     /// # Example
     ///
     /// ```
-    /// use zruntime::lock::RwLock;
+    /// use zruntime::sync::lock::RwLock;
     ///
     /// let mut lock = RwLock::new(1);
     /// *lock.get_mut() += 1;
@@ -401,11 +397,7 @@ where
     where
         F: FnOnce() -> G,
     {
-        let mut reader = WaitingReader {
-            rwlock: self,
-            since: None,
-            starved: false,
-        };
+        let mut reader = WaitingReader::new(self);
         // The listener of the try that took the share, or `None` where the first try did.
         let listener = loop {
             if reader.try_read() {
@@ -417,7 +409,7 @@ where
             if reader.try_read() {
                 break Some(listener);
             }
-            reader.since.get_or_insert_with(WaitStart::now);
+            reader.mark_waiting();
             listener.await;
         };
         // The guard is made before the listener and the reader are dropped. A listener that was
@@ -456,7 +448,7 @@ where
             if writer.try_write() {
                 break Some(listener);
             }
-            writer.since.get_or_insert_with(WaitStart::now);
+            writer.mark_waiting();
             listener.await;
         };
         // The guard is made before the listener and the writer are dropped, for the reason given
@@ -472,47 +464,36 @@ where
     /// Takes a share of the lock if no writer holds or waits for it, and tells whether it did: the
     /// try of [`try_read`](RwLock::try_read) and [`try_read_arc`](RwLock::try_read_arc).
     fn try_acquire_read(&self) -> bool {
-        let mut state = lock(&self.state);
-
-        state.writers_waiting == 0 && state.admit_reader()
+        self.with_state(State::try_read)
     }
 
     /// Takes the lock if nobody holds it and no starved task holds newcomers back, and tells
     /// whether it did: the try of [`try_write`](RwLock::try_write) and
     /// [`try_write_arc`](RwLock::try_write_arc).
     fn try_acquire_write(&self) -> bool {
-        let mut state = lock(&self.state);
+        self.with_state(State::try_write)
+    }
+}
 
-        state.writers_starved == 0 && state.admit_writer()
+impl<T> Flavour for RwLock<T>
+where
+    T: ?Sized,
+{
+    fn with_state<F, R>(&self, f: F) -> R
+    where
+        F: FnOnce(&mut State) -> R,
+    {
+        // Taken whether or not a panic poisoned it. Poisoning says nothing here: no path can panic
+        // part of the way through its changes to the state, so a panic elsewhere cannot leave it
+        // half-updated.
+        f(&mut self.state.lock().unwrap_or_else(PoisonError::into_inner))
     }
 
-    /// Gives up the share of the lock that a read guard held, and wakes a writer waiting for it
-    /// once the last reader is gone: what dropping an [`RwLockReadGuard`] or an
-    /// [`RwLockReadGuardArc`] does.
-    fn read_unlock(&self) {
-        let mut state = lock(&self.state);
-        let Owner::Reading(readers) = state.owner else {
-            unreachable!("a read guard exists only while the owner is reading");
-        };
-        if let Some(readers) = NonZeroUsize::new(readers.get() - 1) {
-            state.owner = Owner::Reading(readers);
-            return;
-        }
-        state.owner = Owner::Unlocked;
-        drop(state);
-
-        self.writer_may_enter.notify_unfenced(1);
-    }
-
-    /// Releases the lock that a write guard held, and wakes the readers and the writer waiting for
-    /// it: what dropping an [`RwLockWriteGuard`] or an [`RwLockWriteGuardArc`] does.
-    fn write_unlock(&self) {
-        lock(&self.state).owner = Owner::Unlocked;
-        // Who gets in next is settled by the waiters' tries on the state they find once they wake,
-        // so waking both sides can let nobody in early. A notification whose listener is dropped
-        // before polling it is passed on to the next listener, so a `write` future abandoned after
-        // being woken strands nobody behind it.
+    fn wake_readers(&self) {
         self.readers_may_enter.notify_unfenced(usize::MAX);
+    }
+
+    fn wake_writer(&self) {
         self.writer_may_enter.notify_unfenced(1);
     }
 }
@@ -682,7 +663,7 @@ where
 /// use std::sync::Arc;
 ///
 /// use futures::executor::block_on;
-/// use zruntime::lock::{RwLock, RwLockReadGuardArc};
+/// use zruntime::sync::lock::{RwLock, RwLockReadGuardArc};
 ///
 /// /// A view of the settings that keeps them from changing while it lives.
 /// struct Snapshot {
@@ -761,7 +742,7 @@ where
 /// use std::sync::Arc;
 ///
 /// use futures::executor::block_on;
-/// use zruntime::lock::{RwLock, RwLockWriteGuardArc};
+/// use zruntime::sync::lock::{RwLock, RwLockWriteGuardArc};
 ///
 /// /// An edit of a document, which nobody may read until it is done.
 /// struct Edit {
@@ -831,230 +812,4 @@ where
     fn drop(&mut self) {
         self.0.write_unlock();
     }
-}
-
-/// What every `read` and `write` decides on.
-///
-/// The blocking mutex around it is held for the few instructions that check and update it, never
-/// across an await.
-struct RwState {
-    owner: Owner,
-    /// The `write` calls that wait, from their first poll until they have the lock or give up.
-    writers_waiting: usize,
-    /// The waiting writers that hold newcomer writers back.
-    writers_starved: usize,
-    /// The waiting readers that are let in ahead of waiting writers, and hold every writer back.
-    readers_starved: usize,
-}
-
-impl RwState {
-    /// Counts one more reader in, unless a writer holds the lock.
-    fn admit_reader(&mut self) -> bool {
-        self.owner = match self.owner {
-            Owner::Writing => return false,
-            Owner::Unlocked => Owner::Reading(NonZeroUsize::MIN),
-            Owner::Reading(readers) => Owner::Reading(
-                readers
-                    .checked_add(1)
-                    .expect("more readers than a usize counts"),
-            ),
-        };
-
-        true
-    }
-
-    /// Lets a writer in, unless someone holds the lock or a starved reader waits for it.
-    fn admit_writer(&mut self) -> bool {
-        if !matches!(self.owner, Owner::Unlocked) || self.readers_starved > 0 {
-            return false;
-        }
-        self.owner = Owner::Writing;
-
-        true
-    }
-}
-
-/// Who currently holds the lock, if anyone.
-enum Owner {
-    /// Nobody holds it.
-    Unlocked,
-    /// This many readers hold it.
-    Reading(NonZeroUsize),
-    /// One writer holds it.
-    Writing,
-}
-
-/// An [`RwLock::read`] call.
-///
-/// Once it has waited for a while, and is woken only to find a writer holding the lock or waiting
-/// for it, it is starved: it then enters whenever no writer holds the lock, and holds every writer
-/// back until it has entered or given up.
-struct WaitingReader<'a, T>
-where
-    T: ?Sized,
-{
-    rwlock: &'a RwLock<T>,
-    /// When the call began to wait, if it has.
-    since: Option<WaitStart>,
-    /// Whether this reader counts in [`RwState::readers_starved`].
-    starved: bool,
-}
-
-impl<T> WaitingReader<'_, T>
-where
-    T: ?Sized,
-{
-    /// Enters if no writer holds the lock, and, unless this reader is starved, none waits for it,
-    /// and tells whether it did.
-    fn try_read(&mut self) -> bool {
-        let mut state = lock(&self.rwlock.state);
-        if (!self.starved && state.writers_waiting > 0) || !state.admit_reader() {
-            return false;
-        }
-        if mem::take(&mut self.starved) {
-            state.readers_starved -= 1;
-        }
-
-        true
-    }
-
-    /// Records that this call could not enter, after a notification woke it if it has waited.
-    ///
-    /// A reader that has waited for long by then is starved from then on.
-    fn lost(&mut self) {
-        let Some(since) = self.since else {
-            return;
-        };
-        if self.starved || !since.waited_long() {
-            return;
-        }
-        self.starved = true;
-        lock(&self.rwlock.state).readers_starved += 1;
-    }
-}
-
-impl<T> Drop for WaitingReader<'_, T>
-where
-    T: ?Sized,
-{
-    fn drop(&mut self) {
-        if !self.starved {
-            return;
-        }
-        let mut state = lock(&self.rwlock.state);
-        state.readers_starved -= 1;
-        if state.readers_starved > 0 || !matches!(state.owner, Owner::Unlocked) {
-            return;
-        }
-        drop(state);
-
-        // A writer woken while starved readers held it back has gone back to waiting, for the last
-        // of them to let go of the lock. None of them took it, so none will: wake a writer here.
-        self.rwlock.writer_may_enter.notify_unfenced(1);
-    }
-}
-
-/// Counts a `write` call as waiting for as long as its future lives, so that readers are held
-/// back only while a writer really is waiting: a `write` dropped before it is granted stops
-/// counting, and lets the readers it was holding back in again unless another writer holds or waits
-/// for the lock.
-///
-/// Once it has waited for a while, and is woken only to find the lock taken, or held back by
-/// starved readers, it is starved too: it then holds newcomer writers back until it has the lock or
-/// gives up.
-struct WaitingWriter<'a, T>
-where
-    T: ?Sized,
-{
-    rwlock: &'a RwLock<T>,
-    /// Whether this writer counts in [`RwState::writers_waiting`].
-    counted: bool,
-    /// When the call began to wait, if it has.
-    since: Option<WaitStart>,
-    /// Whether this writer counts in [`RwState::writers_starved`].
-    starved: bool,
-}
-
-impl<'a, T> WaitingWriter<'a, T>
-where
-    T: ?Sized,
-{
-    fn register(rwlock: &'a RwLock<T>) -> Self {
-        lock(&rwlock.state).writers_waiting += 1;
-
-        Self {
-            rwlock,
-            counted: true,
-            since: None,
-            starved: false,
-        }
-    }
-
-    /// Takes the lock if nobody holds it, no starved reader waits for it and, until this call has
-    /// waited, no starved writer holds newcomers back, and tells whether it did.
-    fn try_write(&mut self) -> bool {
-        let mut state = lock(&self.rwlock.state);
-        if (self.since.is_none() && state.writers_starved > 0) || !state.admit_writer() {
-            return false;
-        }
-        self.counted = false;
-        state.writers_waiting -= 1;
-        if mem::take(&mut self.starved) {
-            state.writers_starved -= 1;
-        }
-
-        true
-    }
-
-    /// Records that this call could not take the lock, after a notification woke it if it has
-    /// waited.
-    ///
-    /// A writer that has waited for long by then is starved from then on.
-    fn lost(&mut self) {
-        let Some(since) = self.since else {
-            return;
-        };
-        if self.starved || !since.waited_long() {
-            return;
-        }
-        self.starved = true;
-        lock(&self.rwlock.state).writers_starved += 1;
-    }
-}
-
-impl<T> Drop for WaitingWriter<'_, T>
-where
-    T: ?Sized,
-{
-    fn drop(&mut self) {
-        if !self.counted {
-            return;
-        }
-        let mut state = lock(&self.rwlock.state);
-        state.writers_waiting -= 1;
-        if self.starved {
-            state.writers_starved -= 1;
-        }
-        let wake_readers = state.writers_waiting == 0 && !matches!(state.owner, Owner::Writing);
-        // The future drops its listener before this, so a notification the listener had is passed
-        // on while this writer still holds newcomer writers back: one that listened in between,
-        // finding the lock free but not for it, waits for this wake, with nobody else to wake it.
-        let wake_writer = self.starved && matches!(state.owner, Owner::Unlocked);
-        drop(state);
-
-        if wake_readers {
-            self.rwlock.readers_may_enter.notify_unfenced(usize::MAX);
-        }
-        if wake_writer {
-            self.rwlock.writer_may_enter.notify_unfenced(1);
-        }
-    }
-}
-
-/// The state behind the lock, taken whether or not a panic poisoned it.
-///
-/// Poisoning says nothing here: no path can panic part of the way through its changes to the
-/// state, so a panic elsewhere cannot leave it half-updated.
-fn lock(state: &sync::Mutex<RwState>) -> sync::MutexGuard<'_, RwState> {
-    state.lock().unwrap_or_else(PoisonError::into_inner)
 }

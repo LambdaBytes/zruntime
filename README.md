@@ -55,7 +55,8 @@ What needs no runtime, and works under any executor:
 
 * **Blocking work**: [`unblock()`] and [`Unblock`].
 * **Files**: the [`fs`] module.
-* **Events, locks and channels**: [`Event`], the [`lock`] module, [`mpmc`] and [`broadcast`].
+* **Events, locks and channels**: [`Event`], [`lock`], [`mpmc`] and [`broadcast`] for the tasks of
+  one thread, and the same in the [`sync`] module for threads to share.
 
 The runtime and [`Event`] are on by default. The rest is behind [cargo features](#cargo-features).
 
@@ -294,8 +295,7 @@ before once the last one is dropped. The [`signal`] module documentation has the
 
 ## Events, locks and channels
 
-These work under any executor, not only zruntime's. Tasks on different runtimes and threads can
-share them.
+These work under any executor, not only zruntime's:
 
 * [`Event`] is a notification that tasks can wait for. A task gets an [`EventListener`] from the
   event and awaits it. Code that changes what the task waits for, for example by releasing a lock,
@@ -306,6 +306,14 @@ share them.
   one receiver.
 * [`broadcast`] is a multi-producer, multi-consumer broadcast channel. Each message goes to every
   receiver.
+
+Like the runtime, each of them comes in two flavours:
+
+* The default ones, listed above, stay on the thread that created them. They use no locks and no
+  atomic operations of their own, so they cost less, and what they hold need not be `Send`. Prefer
+  them on a [`LocalRuntime`].
+* The ones in the [`sync`] module can be shared by tasks on different threads and runtimes. The
+  tasks of a [`SharedRuntime`] need these, because such tasks have to be `Send`.
 
 ## Running on several threads
 
@@ -318,10 +326,10 @@ To use more cores, use several runtimes, one per thread, each run by its own `bl
 `helper` feature, the free [`block_on`] already works like this: each thread that calls it runs
 its own runtime.
 
-To spread work over the threads, give each thread a clone of the same [`mpmc`] receiver. Each
-piece of work goes to whichever thread receives it first, as [the module's example] shows. To run
-a task on a specific thread, spawn it on that thread's runtime. A [`SharedRuntime`] can be spawned
-on from any thread, as the second example above shows.
+To spread work over the threads, give each thread a clone of the same [`sync::mpmc`] receiver.
+Each piece of work goes to whichever thread receives it first, as [the module's example] shows. To
+run a task on a specific thread, spawn it on that thread's runtime. A [`SharedRuntime`] can be
+spawned on from any thread, as the second example above shows.
 
 ## Per-thread runtimes
 
@@ -443,6 +451,9 @@ To race a future against a timer, use [`Runtime::timeout`].
 * `process`: the [`process`] module, except on WASI. Implies `runtime` and `unblock`.
 * `signal`: the [`signal`] module, except on WASI. Implies `runtime`.
 
+`event`, `lock`, `mpmc` and `broadcast` each enable both flavours, the one in the [`sync`] module
+as well.
+
 `runtime` and `event` do not depend on each other. A crate that only needs `Event`, or the locks
 and channels built on it, can turn off the default features. It then enables only what it uses,
 such as `features = ["lock"]`, and builds none of the runtime.
@@ -513,9 +524,11 @@ default. It was split into a separate project so non-zbus users can use it too.
 [`EventListener`]: https://docs.rs/zruntime/latest/zruntime/struct.EventListener.html
 [`broadcast`]: https://docs.rs/zruntime/latest/zruntime/broadcast/index.html
 [`mpmc`]: https://docs.rs/zruntime/latest/zruntime/mpmc/index.html
-[the module's example]:
-    https://docs.rs/zruntime/latest/zruntime/mpmc/index.html#spreading-work-over-threads
 [`lock`]: https://docs.rs/zruntime/latest/zruntime/lock/index.html
+[`sync`]: https://docs.rs/zruntime/latest/zruntime/sync/index.html
+[`sync::mpmc`]: https://docs.rs/zruntime/latest/zruntime/sync/mpmc/index.html
+[the module's example]:
+    https://docs.rs/zruntime/latest/zruntime/sync/mpmc/index.html#spreading-work-over-threads
 [`unblock()`]: https://docs.rs/zruntime/latest/zruntime/fn.unblock.html
 [`Unblock`]: https://docs.rs/zruntime/latest/zruntime/struct.Unblock.html
 [`fs`]: https://docs.rs/zruntime/latest/zruntime/fs/index.html

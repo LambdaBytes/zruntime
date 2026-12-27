@@ -33,6 +33,7 @@ use futures::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt, StreamExt};
 use zruntime::{
     Event, LocalRuntime, SharedRuntime,
     fs::{self, DirBuilder, File, OpenOptions},
+    sync,
 };
 
 /// The directory of this program in the one that the host lends as `/data`.
@@ -45,6 +46,7 @@ fn main() {
     run("timeout", timeout);
     run("event", event);
     run("shared", shared);
+    run("shared_event", shared_event);
     run("free_block_on", free_block_on);
     run("spawn_outside_block_on", spawn_outside_block_on);
     run("work_left_by_block_on", work_left_by_block_on);
@@ -155,6 +157,27 @@ fn shared() {
     });
 
     assert_eq!(value, 7);
+}
+
+/// A task of a shared runtime that waits on an `Event` of `sync` is woken by another task's
+/// notification.
+fn shared_event() {
+    let runtime = SharedRuntime::new().unwrap();
+    let event = Arc::new(sync::Event::new());
+    runtime.block_on(async {
+        let listener = event.listen();
+        let waiter = runtime.spawn("waiter", listener);
+        let notifier = runtime.spawn("notifier", {
+            let runtime = runtime.clone();
+            let event = event.clone();
+            async move {
+                runtime.sleep(Duration::from_millis(10)).await;
+                event.notify(1);
+            }
+        });
+        waiter.await.unwrap();
+        notifier.await.unwrap();
+    });
 }
 
 /// The free `block_on` runs the calling thread's own runtime, which `SharedRuntime::current`

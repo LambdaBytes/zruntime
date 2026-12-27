@@ -1,6 +1,6 @@
 [package]
 name = "zruntime"
-version = "0.2.5"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.88"
 license = "MIT"
@@ -26,7 +26,9 @@ default = ["runtime", "event", "tracing"]
 # `AsyncIo`, the async counterpart of a non-blocking I/O handle; `futures-core` gives an interval
 # timer its `Stream` impl, and `futures-io` gives `AsyncIo` its `AsyncRead` and `AsyncWrite` impls.
 runtime = ["dep:libc", "dep:windows-sys", "dep:futures-core", "dep:futures-io"]
-# `Event` and `EventListener`, which need no runtime.
+# `Event` and `EventListener`, which need no runtime. This feature, `broadcast`, `mpmc` and `lock`
+# each give two flavours: one for the tasks of one thread, at the root of the crate, and one that
+# threads can share, in the `sync` module.
 event = []
 # Logs through `tracing`; a build without it emits no log events.
 tracing = ["dep:tracing"]

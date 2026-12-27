@@ -50,12 +50,20 @@ mod runtime;
 mod scheduler;
 #[cfg(all(feature = "signal", any(unix, windows)))]
 pub mod signal;
+#[cfg(feature = "event")]
+pub mod sync;
 #[cfg(all(feature = "runtime", any(unix, target_os = "wasi")))]
 mod sys;
 #[cfg(feature = "runtime")]
 mod time;
 #[cfg(all(feature = "unblock", not(target_os = "wasi")))]
 mod unblock;
+#[cfg(any(
+    feature = "runtime",
+    feature = "event",
+    all(feature = "unblock", not(target_os = "wasi"))
+))]
+mod unwind;
 
 #[cfg(all(feature = "runtime", any(unix, target_os = "wasi")))]
 use std::os::fd::AsFd as AsSource;

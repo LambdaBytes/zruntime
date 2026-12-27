@@ -26,14 +26,14 @@ use super::{
     core::{address, pair},
     yield_now,
 };
+#[cfg(feature = "event")]
+use crate::sync::{Event, EventListener};
 use crate::{
     AsyncIo, Interest, Interval, LocalRuntime, Registration, Shared, SharedRuntime, Sleep, Task,
     Timeout, driver,
     mode::sealed::Sealed as _,
     runtime::{BATCH, Core, lock},
 };
-#[cfg(feature = "event")]
-use crate::{Event, EventListener};
 
 /// What a handle is shared as: a task handle and a registration live in state that several threads
 /// reach, a runtime handle is cloned into the tasks it spawns, and a timer, a timeout or an

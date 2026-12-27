@@ -5,8 +5,10 @@ and works under any executor.
 
 Call [`Event::listen`] to get an [`EventListener`], then await the listener. Code that changes what
 a task waits for, for example by releasing a lock or filling a queue, calls [`Event::notify`]. That
-wakes as many listeners as it asks for, oldest first. A listener is a plain future, and an event
-can be notified from any thread.
+wakes as many listeners as it asks for, oldest first. A listener is a plain future.
+
+An [`Event`] is for the tasks of one thread, and needs no lock and no atomic operation of its own.
+[`sync::Event`] works in the same way, and threads can share it.
 
 ## Cargo features
 
@@ -30,6 +32,9 @@ can be notified from any thread.
 * `udp`: `UdpSocket` in the `net` module. Implies `runtime`.
 * `unix`: the `net::unix` module, on unix only. Implies `runtime`.
 * `process`: the `process` module, async child processes. Implies `runtime` and `unblock`.
+
+`event`, `lock`, `mpmc` and `broadcast` each enable two flavours: the one for the tasks of one
+thread, and the one in the [`sync`] module, which threads can share.
 
 `lock`, `mpmc`, `broadcast`, `unblock` and `fs` need no runtime either. To build only what needs no
 runtime, turn off the default features and enable only what you use, such as
