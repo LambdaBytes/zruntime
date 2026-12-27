@@ -566,8 +566,8 @@ where
     /// waits as [`AsyncIo::write_with`] does, so any number of tasks can do this at once.
     ///
     /// On unix, a write to a peer that has gone away raises `SIGPIPE` unless the operation sends
-    /// with `MSG_NOSIGNAL`, as the writes of this type do. Apple's platforms have no such flag, so
-    /// there the stream has `SO_NOSIGPIPE` set instead, which makes such a write fail too.
+    /// with `MSG_NOSIGNAL`. On Apple's platforms, such a write fails with an error even without
+    /// that flag, because the stream has `SO_NOSIGPIPE` set there.
     ///
     /// # Cancel safety
     ///
@@ -664,7 +664,8 @@ where
 }
 
 // The vectored methods are left to the traits' defaults, which write the first buffer that is not
-// empty: std's vectored write sends without `MSG_NOSIGNAL`, which its plain one sends with.
+// empty: std's vectored write sends without `MSG_NOSIGNAL`, which its plain one sends with on most
+// platforms. On Apple's, neither does, and the stream has `SO_NOSIGPIPE` set.
 impl<M> AsyncWrite for &TcpStream<M>
 where
     M: Mode,

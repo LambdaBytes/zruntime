@@ -172,6 +172,12 @@ where
     /// descriptor left closes the connection instead: the error does not repeat, but the connection
     /// is lost.
     ///
+    /// On Apple's platforms, the stream has `SO_NOSIGPIPE` from the listener, unless its connection
+    /// was made before [`from_std`](UnixListener::from_std) set that option there. If the option
+    /// can not be set on such a stream any more, as the peer has gone, this fails with
+    /// [`ConnectionAborted`](io::ErrorKind::ConnectionAborted). The next call takes the next
+    /// connection.
+    ///
     /// # Cancel safety
     ///
     /// Dropping the future before it completes gives up the wait. No connection is lost: a
@@ -582,8 +588,8 @@ where
     /// tasks can do this at once.
     ///
     /// On unix, a write to a peer that has gone away raises `SIGPIPE` unless the operation sends
-    /// with `MSG_NOSIGNAL`, as the writes of this type do. Apple's platforms have no such flag, so
-    /// there the stream has `SO_NOSIGPIPE` set instead, which makes such a write fail too.
+    /// with `MSG_NOSIGNAL`. On Apple's platforms, such a write fails with an error even without
+    /// that flag, because the stream has `SO_NOSIGPIPE` set there.
     ///
     /// # Cancel safety
     ///
@@ -1285,7 +1291,8 @@ where
         // Not std's `send`: that is a plain `write(2)`, which raises `SIGPIPE` on the BSDs and on
         // Apple's platforms after a `shutdown` of the write half. zocket's `sendmsg` sends with
         // `MSG_NOSIGNAL` where there is one, as a stream's writes do. `send_to` stays std's, which
-        // sends with that flag where there is one.
+        // sends with that flag too, but not on Apple's platforms, where the socket has
+        // `SO_NOSIGPIPE` set.
         self.io
             .write_with(|socket| zocket::sendmsg(socket, &[IoSlice::new(buf)], &[]))
             .await
@@ -1371,8 +1378,8 @@ where
     /// tasks can do this at once.
     ///
     /// On unix, a write to a peer that has gone away raises `SIGPIPE` unless the operation sends
-    /// with `MSG_NOSIGNAL`, as the writes of this type do. Apple's platforms have no such flag, so
-    /// there the socket has `SO_NOSIGPIPE` set instead, which makes such a write fail too.
+    /// with `MSG_NOSIGNAL`. On Apple's platforms, such a write fails with an error even without
+    /// that flag, because the socket has `SO_NOSIGPIPE` set there.
     ///
     /// The wait for the socket to be writable only works for a datagram to the socket's connected
     /// peer, sent without an address of its own. Linux reports a socket that sends to an address of
@@ -1543,8 +1550,17 @@ where
         stream: std::os::unix::net::UnixStream,
         address: SocketAddr,
     ) -> io::Result<(UnixStream<M>, SocketAddr)> {
-        // std's `accept` leaves the accepted socket in blocking mode on Linux, which `from_std`
-        // sets right.
-        UnixStream::from_std(&self.io.runtime(), stream).map(|stream| (stream, address))
+        // std's `accept` leaves the accepted socket in blocking mode on Linux.
+        stream.set_nonblocking(true)?;
+        // On Apple's platforms this fails with `EINVAL` if the stream did not get `SO_NOSIGPIPE`
+        // from the listener, and its peer has gone. A caller would take that for the error of a
+        // socket that is not listening.
+        set_nosigpipe(&stream).map_err(|e| match e.raw_os_error() {
+            Some(libc::EINVAL) => io::Error::from_raw_os_error(libc::ECONNABORTED),
+            _ => e,
+        })?;
+        let io = AsyncIo::from_nonblocking(&self.io.runtime(), stream)?;
+
+        Ok((UnixStream { io }, address))
     }
 }
