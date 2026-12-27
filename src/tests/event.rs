@@ -46,7 +46,7 @@ use std::{
 use futures::executor::block_on;
 use ntest::timeout;
 
-use crate::{Event, EventListener};
+use crate::sync::{Event, EventListener};
 
 /// A notification sent once a listener is taken reaches it, although nothing has polled it yet:
 /// what the listen-then-check pattern rests on.

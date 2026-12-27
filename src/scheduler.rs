@@ -969,7 +969,7 @@ mod tests {
 
     use super::*;
     #[cfg(feature = "event")]
-    use crate::Event;
+    use crate::sync::Event;
     use crate::{LocalRuntime, Task, tests::yield_now};
 
     #[test]

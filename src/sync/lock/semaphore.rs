@@ -13,7 +13,7 @@ use std::{
 };
 
 use super::WaitStart;
-use crate::Event;
+use crate::sync::Event;
 
 /// An async semaphore: a count of permits that tasks take and give back.
 ///
@@ -26,7 +26,7 @@ use crate::Event;
 ///
 /// The semaphore needs no runtime and works under any executor. It holds no value, so it is `Send`
 /// and `Sync`, and so are its guards. Waiting tasks are not served in arrival order: see
-/// [fairness](crate::lock#fairness).
+/// [fairness](super#fairness).
 ///
 /// # Example
 ///
@@ -34,7 +34,7 @@ use crate::Event;
 ///
 /// ```
 /// use futures::executor::block_on;
-/// use zruntime::lock::Semaphore;
+/// use zruntime::sync::lock::Semaphore;
 ///
 /// let semaphore = Semaphore::new(2);
 ///
@@ -120,7 +120,7 @@ impl Semaphore {
     ///
     /// ```
     /// use futures::executor::block_on;
-    /// use zruntime::lock::Semaphore;
+    /// use zruntime::sync::lock::Semaphore;
     ///
     /// static DOWNLOADS: Semaphore = Semaphore::new(4);
     ///
@@ -143,7 +143,7 @@ impl Semaphore {
     ///
     /// The returned guard gives the permit back when it is dropped. A free permit is taken at once,
     /// even if other tasks are waiting for one, unless a waiting task is holding newcomers back.
-    /// See [fairness](crate::lock#fairness).
+    /// See [fairness](super#fairness).
     ///
     /// # Cancel safety
     ///
@@ -159,7 +159,7 @@ impl Semaphore {
     /// use std::{sync::Arc, thread};
     ///
     /// use futures::executor::block_on;
-    /// use zruntime::lock::Semaphore;
+    /// use zruntime::sync::lock::Semaphore;
     ///
     /// let semaphore = Arc::new(Semaphore::new(1));
     /// let permit = block_on(semaphore.acquire());
@@ -180,12 +180,12 @@ impl Semaphore {
     ///
     /// Returns `None` if no permit is free, or if a waiting task is holding newcomers back. Other
     /// waiting tasks do not count: a free permit is taken ahead of them. See
-    /// [fairness](crate::lock#fairness).
+    /// [fairness](super#fairness).
     ///
     /// # Example
     ///
     /// ```
-    /// use zruntime::lock::Semaphore;
+    /// use zruntime::sync::lock::Semaphore;
     ///
     /// let semaphore = Semaphore::new(1);
     ///
@@ -218,7 +218,7 @@ impl Semaphore {
     /// use std::{sync::Arc, thread};
     ///
     /// use futures::executor::block_on;
-    /// use zruntime::lock::Semaphore;
+    /// use zruntime::sync::lock::Semaphore;
     ///
     /// let semaphore = Arc::new(Semaphore::new(1));
     /// let permit = block_on(semaphore.acquire_arc());
@@ -243,7 +243,7 @@ impl Semaphore {
     /// ```
     /// use std::sync::Arc;
     ///
-    /// use zruntime::lock::Semaphore;
+    /// use zruntime::sync::lock::Semaphore;
     ///
     /// let semaphore = Arc::new(Semaphore::new(1));
     ///
@@ -273,7 +273,7 @@ impl Semaphore {
     /// # Example
     ///
     /// ```
-    /// use zruntime::lock::Semaphore;
+    /// use zruntime::sync::lock::Semaphore;
     ///
     /// let semaphore = Semaphore::new(0);
     /// assert!(semaphore.try_acquire().is_none());
@@ -428,7 +428,7 @@ impl SemaphoreGuard<'_> {
     /// # Example
     ///
     /// ```
-    /// use zruntime::lock::Semaphore;
+    /// use zruntime::sync::lock::Semaphore;
     ///
     /// let semaphore = Semaphore::new(2);
     ///
@@ -476,7 +476,7 @@ impl Drop for SemaphoreGuard<'_> {
 /// use std::sync::Arc;
 ///
 /// use futures::executor::block_on;
-/// use zruntime::lock::{Semaphore, SemaphoreGuardArc};
+/// use zruntime::sync::lock::{Semaphore, SemaphoreGuardArc};
 ///
 /// /// An open connection, one of as many as the semaphore has permits.
 /// struct Connection {
@@ -509,7 +509,7 @@ impl SemaphoreGuardArc {
     /// ```
     /// use std::sync::Arc;
     ///
-    /// use zruntime::lock::Semaphore;
+    /// use zruntime::sync::lock::Semaphore;
     ///
     /// let semaphore = Arc::new(Semaphore::new(1));
     ///

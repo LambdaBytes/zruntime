@@ -14,7 +14,7 @@ use std::{
 };
 
 use super::WaitStart;
-use crate::Event;
+use crate::sync::Event;
 
 /// A readers-writer lock whose `read` and `write` futures wait without blocking the thread.
 ///
@@ -25,8 +25,8 @@ use crate::Event;
 ///
 /// The lock needs no runtime and works under any executor. Like [`std::sync::RwLock`], it is `Send`
 /// when `T` is `Send`, and `Sync` when `T` is `Send` and `Sync`. A panic while a guard is held does
-/// not poison it (see [no poisoning](crate::lock#no-poisoning)), and waiting tasks are not served
-/// in arrival order (see [fairness](crate::lock#fairness)).
+/// not poison it (see [no poisoning](super#no-poisoning)), and waiting tasks are not served
+/// in arrival order (see [fairness](super#fairness)).
 ///
 /// # Write preference
 ///
@@ -35,7 +35,7 @@ use crate::Event;
 ///
 /// To keep a stream of writers from locking readers out in turn, a reader that has waited for a
 /// while is let in the next time no writer holds the lock, ahead of the waiting writers (see
-/// [fairness](crate::lock#fairness)). No writer takes the lock until that reader is in, even if the
+/// [fairness](super#fairness)). No writer takes the lock until that reader is in, even if the
 /// lock is free.
 ///
 /// A writer counts as waiting from the first poll of its [`write`](RwLock::write) future until the
@@ -51,7 +51,7 @@ use crate::Event;
 ///
 /// ```
 /// use futures::executor::block_on;
-/// use zruntime::lock::RwLock;
+/// use zruntime::sync::lock::RwLock;
 ///
 /// let lock = RwLock::new(0);
 ///
@@ -91,7 +91,7 @@ impl<T> RwLock<T> {
     ///
     /// ```
     /// use futures::executor::block_on;
-    /// use zruntime::lock::RwLock;
+    /// use zruntime::sync::lock::RwLock;
     ///
     /// static SETTING: RwLock<&str> = RwLock::new("off");
     ///
@@ -118,7 +118,7 @@ impl<T> RwLock<T> {
     /// # Example
     ///
     /// ```
-    /// use zruntime::lock::RwLock;
+    /// use zruntime::sync::lock::RwLock;
     ///
     /// let lock = RwLock::new(String::from("kept"));
     ///
@@ -140,7 +140,7 @@ where
     ///
     /// A task that holds a read guard must not call this again: see
     /// [write preference](RwLock#write-preference). A reader that has waited for a while is let in
-    /// ahead of the waiting writers: see [fairness](crate::lock#fairness).
+    /// ahead of the waiting writers: see [fairness](super#fairness).
     ///
     /// # Cancel safety
     ///
@@ -151,7 +151,7 @@ where
     ///
     /// ```
     /// use futures::executor::block_on;
-    /// use zruntime::lock::RwLock;
+    /// use zruntime::sync::lock::RwLock;
     ///
     /// let lock = RwLock::new(String::from("shared"));
     ///
@@ -172,7 +172,7 @@ where
     /// releases the lock when it is dropped.
     ///
     /// A free lock is taken at once, even if other writers are waiting for it, unless a waiting
-    /// task is holding newcomers back. See [fairness](crate::lock#fairness).
+    /// task is holding newcomers back. See [fairness](super#fairness).
     ///
     /// # Cancel safety
     ///
@@ -188,7 +188,7 @@ where
     /// use std::{sync::Arc, thread};
     ///
     /// use futures::executor::block_on;
-    /// use zruntime::lock::RwLock;
+    /// use zruntime::sync::lock::RwLock;
     ///
     /// let lock = Arc::new(RwLock::new(0));
     /// let mut guard = block_on(lock.write());
@@ -219,7 +219,7 @@ where
     /// # Example
     ///
     /// ```
-    /// use zruntime::lock::RwLock;
+    /// use zruntime::sync::lock::RwLock;
     ///
     /// let lock = RwLock::new(1);
     ///
@@ -238,12 +238,12 @@ where
     ///
     /// Returns `None` if a reader or a writer holds the lock, or if a waiting task is holding
     /// newcomers back. Other waiting writers do not count: a free lock is taken ahead of them, and
-    /// one of them is woken when this guard is dropped. See [fairness](crate::lock#fairness).
+    /// one of them is woken when this guard is dropped. See [fairness](super#fairness).
     ///
     /// # Example
     ///
     /// ```
-    /// use zruntime::lock::RwLock;
+    /// use zruntime::sync::lock::RwLock;
     ///
     /// let lock = RwLock::new(1);
     ///
@@ -276,7 +276,7 @@ where
     /// use std::{sync::Arc, thread};
     ///
     /// use futures::executor::block_on;
-    /// use zruntime::lock::RwLock;
+    /// use zruntime::sync::lock::RwLock;
     ///
     /// let lock = Arc::new(RwLock::new(String::from("shared")));
     /// let guard = block_on(lock.read_arc());
@@ -301,7 +301,7 @@ where
     /// ```
     /// use std::sync::Arc;
     ///
-    /// use zruntime::lock::RwLock;
+    /// use zruntime::sync::lock::RwLock;
     ///
     /// let lock = Arc::new(RwLock::new(1));
     ///
@@ -330,7 +330,7 @@ where
     /// use std::{sync::Arc, thread};
     ///
     /// use futures::executor::block_on;
-    /// use zruntime::lock::RwLock;
+    /// use zruntime::sync::lock::RwLock;
     ///
     /// let lock = Arc::new(RwLock::new(0));
     /// let mut guard = block_on(lock.write_arc());
@@ -356,7 +356,7 @@ where
     /// ```
     /// use std::sync::Arc;
     ///
-    /// use zruntime::lock::RwLock;
+    /// use zruntime::sync::lock::RwLock;
     ///
     /// let lock = Arc::new(RwLock::new(1));
     ///
@@ -379,7 +379,7 @@ where
     /// # Example
     ///
     /// ```
-    /// use zruntime::lock::RwLock;
+    /// use zruntime::sync::lock::RwLock;
     ///
     /// let mut lock = RwLock::new(1);
     /// *lock.get_mut() += 1;
@@ -682,7 +682,7 @@ where
 /// use std::sync::Arc;
 ///
 /// use futures::executor::block_on;
-/// use zruntime::lock::{RwLock, RwLockReadGuardArc};
+/// use zruntime::sync::lock::{RwLock, RwLockReadGuardArc};
 ///
 /// /// A view of the settings that keeps them from changing while it lives.
 /// struct Snapshot {
@@ -761,7 +761,7 @@ where
 /// use std::sync::Arc;
 ///
 /// use futures::executor::block_on;
-/// use zruntime::lock::{RwLock, RwLockWriteGuardArc};
+/// use zruntime::sync::lock::{RwLock, RwLockWriteGuardArc};
 ///
 /// /// An edit of a document, which nobody may read until it is done.
 /// struct Edit {

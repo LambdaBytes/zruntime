@@ -14,7 +14,7 @@
 //! here suspend only the task. A lock that is held for a few instructions with no await in between
 //! can stay a `std` lock.
 //!
-//! The types are built on [`Event`](crate::Event) and need no runtime. They work under any executor
+//! The types are built on [`Event`](super::Event) and need no runtime. They work under any executor
 //! and from any thread, inside a task or outside one. A plain thread can wait for a lock with any
 //! executor's `block_on`.
 //!
@@ -40,7 +40,7 @@
 //! use std::{future, sync::Arc, thread};
 //!
 //! use futures::executor::block_on;
-//! use zruntime::lock::Mutex;
+//! use zruntime::sync::lock::Mutex;
 //!
 //! let counter = Arc::new(Mutex::new(0));
 //! let task = {

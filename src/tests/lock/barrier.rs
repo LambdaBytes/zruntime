@@ -29,7 +29,7 @@ use futures::executor::block_on;
 use ntest::timeout;
 
 use super::{counting_waker, handoff, poll_once, poll_with, ready};
-use crate::lock::Barrier;
+use crate::sync::lock::Barrier;
 
 /// The tasks of a round wait until the last of them has arrived, and are all released by that
 /// arrival. A task that is polled again while it waits does not count a second time.

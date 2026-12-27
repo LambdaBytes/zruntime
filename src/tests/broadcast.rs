@@ -1,4 +1,4 @@
-//! Tests of the broadcast channel, `zruntime::broadcast`.
+//! Tests of the broadcast channel, `zruntime::sync::broadcast`.
 //!
 //! Most of them come from async-broadcast's own tests, with the threads they were driven by taken
 //! from [`thread::scope`] and the blocking calls they made replaced by [`block_on`]. The last few
@@ -29,7 +29,7 @@ use futures::{
 };
 use ntest::timeout;
 
-use crate::broadcast::{
+use crate::sync::broadcast::{
     InactiveReceiver, Receiver, Recv, RecvError, Send, SendError, Sender, TryRecvError,
     TrySendError, channel,
 };

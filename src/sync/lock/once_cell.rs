@@ -14,7 +14,7 @@ use std::{
 };
 
 use super::{Mutex, MutexGuard};
-use crate::Event;
+use crate::sync::Event;
 
 /// A cell that is set once, by an initialiser that may await, and whose value tasks can wait for.
 ///
@@ -32,7 +32,7 @@ use crate::Event;
 ///
 /// A task that finds the cell empty initialises it. Tasks that find it empty meanwhile wait for the
 /// initialiser to end. One initialiser runs at a time, and the others take their turns in the order
-/// an async [`Mutex`] serves its waiters (see [fairness](crate::lock#fairness)).
+/// an async [`Mutex`] serves its waiters (see [fairness](super#fairness)).
 ///
 /// When the initialiser finishes, the value is set and every waiting task is woken. These are the
 /// tasks in [`wait`](OnceCell::wait), and the tasks waiting for their turn to initialise the cell
@@ -55,7 +55,7 @@ use crate::Event;
 /// # No poisoning
 ///
 /// A panic in an initialiser does not poison the cell. The cell stays empty and the next
-/// initialiser runs. See the [module documentation](crate::lock#no-poisoning).
+/// initialiser runs. See the [module documentation](super#no-poisoning).
 ///
 /// # Example
 ///
@@ -66,7 +66,7 @@ use crate::Event;
 /// use std::future;
 ///
 /// use futures::executor::block_on;
-/// use zruntime::lock::OnceCell;
+/// use zruntime::sync::lock::OnceCell;
 ///
 /// let cell = OnceCell::new();
 ///
@@ -108,7 +108,7 @@ impl<T> OnceCell<T> {
     ///
     /// ```
     /// use futures::executor::block_on;
-    /// use zruntime::lock::OnceCell;
+    /// use zruntime::sync::lock::OnceCell;
     ///
     /// static NAME: OnceCell<&str> = OnceCell::new();
     ///
@@ -132,7 +132,7 @@ impl<T> OnceCell<T> {
     ///
     /// ```
     /// use futures::executor::block_on;
-    /// use zruntime::lock::OnceCell;
+    /// use zruntime::sync::lock::OnceCell;
     ///
     /// let cell = OnceCell::new();
     /// assert_eq!(cell.get(), None);
@@ -151,7 +151,7 @@ impl<T> OnceCell<T> {
     /// # Example
     ///
     /// ```
-    /// use zruntime::lock::OnceCell;
+    /// use zruntime::sync::lock::OnceCell;
     ///
     /// let mut cell = OnceCell::from(1);
     /// *cell.get_mut().expect("the cell was made with a value") += 1;
@@ -170,7 +170,7 @@ impl<T> OnceCell<T> {
     /// # Example
     ///
     /// ```
-    /// use zruntime::lock::OnceCell;
+    /// use zruntime::sync::lock::OnceCell;
     ///
     /// let mut cell = OnceCell::from(String::from("taken"));
     ///
@@ -186,7 +186,7 @@ impl<T> OnceCell<T> {
     /// # Example
     ///
     /// ```
-    /// use zruntime::lock::OnceCell;
+    /// use zruntime::sync::lock::OnceCell;
     ///
     /// assert_eq!(OnceCell::from(1).into_inner(), Some(1));
     /// assert_eq!(OnceCell::<u8>::new().into_inner(), None);
@@ -213,7 +213,7 @@ impl<T> OnceCell<T> {
     /// use std::{sync::Arc, thread};
     ///
     /// use futures::executor::block_on;
-    /// use zruntime::lock::OnceCell;
+    /// use zruntime::sync::lock::OnceCell;
     ///
     /// let cell = Arc::new(OnceCell::new());
     /// let waiter = thread::spawn({
@@ -257,7 +257,7 @@ impl<T> OnceCell<T> {
     ///
     /// ```
     /// use futures::executor::block_on;
-    /// use zruntime::lock::OnceCell;
+    /// use zruntime::sync::lock::OnceCell;
     ///
     /// let cell = OnceCell::new();
     ///
@@ -298,7 +298,7 @@ impl<T> OnceCell<T> {
     ///
     /// ```
     /// use futures::executor::block_on;
-    /// use zruntime::lock::OnceCell;
+    /// use zruntime::sync::lock::OnceCell;
     ///
     /// let cell = OnceCell::<u8>::new();
     ///
@@ -354,7 +354,7 @@ impl<T> OnceCell<T> {
     ///
     /// ```
     /// use futures::executor::block_on;
-    /// use zruntime::lock::OnceCell;
+    /// use zruntime::sync::lock::OnceCell;
     ///
     /// let cell = OnceCell::new();
     ///

@@ -31,8 +31,9 @@ use std::{
 
 use futures::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt, StreamExt};
 use zruntime::{
-    Event, LocalRuntime, SharedRuntime,
+    LocalRuntime, SharedRuntime,
     fs::{self, DirBuilder, File, OpenOptions},
+    sync::Event,
 };
 
 /// The directory of this program in the one that the host lends as `/data`.

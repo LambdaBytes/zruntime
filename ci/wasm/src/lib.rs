@@ -11,7 +11,7 @@ use std::{
     task::{Context, Poll, Waker},
 };
 
-use zruntime::lock::{Mutex, RwLock, Semaphore};
+use zruntime::sync::lock::{Mutex, RwLock, Semaphore};
 
 /// A `lock` that has to wait for a mutex waits, and gets it once the holder lets go.
 #[unsafe(no_mangle)]

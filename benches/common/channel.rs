@@ -4,7 +4,7 @@
 use std::num::NonZeroUsize;
 
 use futures::executor::block_on;
-use zruntime::mpmc::{Receiver, Sender, bounded, unbounded};
+use zruntime::sync::mpmc::{Receiver, Sender, bounded, unbounded};
 
 /// A channel with room for `cap` messages, or an unbounded one if `cap` is `None`.
 ///

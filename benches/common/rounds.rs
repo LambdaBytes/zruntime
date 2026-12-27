@@ -3,7 +3,7 @@
 
 use std::hint::black_box;
 
-use zruntime::mpmc::{Receiver, Sender};
+use zruntime::sync::mpmc::{Receiver, Sender};
 
 /// How many messages each of `receivers` receives in a round of `senders` senders, which is the
 /// same for each, so that they receive exactly the messages that are sent and no receiver is left

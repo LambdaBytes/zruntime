@@ -1,4 +1,4 @@
-//! Tests of the MPMC channel, `zruntime::mpmc`.
+//! Tests of the MPMC channel, `zruntime::sync::mpmc`.
 //!
 //! All of them are new, written for this channel. The first ones drive a channel from one thread
 //! and check what its calls report: that messages come out in the order they went in, what a full
@@ -45,7 +45,7 @@ use futures_core::Stream;
 use ntest::timeout;
 
 use super::{or, yield_now};
-use crate::mpmc::{
+use crate::sync::mpmc::{
     self, Receiver, RecvError, SendError, Sender, TryRecvError, TrySendError, bounded, unbounded,
 };
 

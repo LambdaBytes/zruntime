@@ -413,7 +413,7 @@ struct ASharedRuntimeWatchesOnlySourcesThatMayBeSharedBetweenThreads;
 /// {
 /// }
 ///
-/// sent::<zruntime::lock::Mutex<Rc<u8>>>();
+/// sent::<zruntime::sync::lock::Mutex<Rc<u8>>>();
 /// ```
 ///
 /// ...nor `Sync`, since sharing it lets one thread after another take the `Rc`...
@@ -427,7 +427,7 @@ struct ASharedRuntimeWatchesOnlySourcesThatMayBeSharedBetweenThreads;
 /// {
 /// }
 ///
-/// shared::<zruntime::lock::Mutex<Rc<u8>>>();
+/// shared::<zruntime::sync::lock::Mutex<Rc<u8>>>();
 /// ```
 ///
 /// ...and a readers-writer lock of an `Rc` is not `Send` either...
@@ -441,7 +441,7 @@ struct ASharedRuntimeWatchesOnlySourcesThatMayBeSharedBetweenThreads;
 /// {
 /// }
 ///
-/// sent::<zruntime::lock::RwLock<Rc<u8>>>();
+/// sent::<zruntime::sync::lock::RwLock<Rc<u8>>>();
 /// ```
 ///
 /// ...while a readers-writer lock of a `Cell`, which may be sent, is not `Sync`, unlike a mutex of
@@ -456,7 +456,7 @@ struct ASharedRuntimeWatchesOnlySourcesThatMayBeSharedBetweenThreads;
 /// {
 /// }
 ///
-/// shared::<zruntime::lock::RwLock<Cell<u8>>>();
+/// shared::<zruntime::sync::lock::RwLock<Cell<u8>>>();
 /// ```
 ///
 /// A guard is as `Send` and `Sync` as the reference it stands for: a `&mut T` for the guard of a
@@ -472,7 +472,7 @@ struct ASharedRuntimeWatchesOnlySourcesThatMayBeSharedBetweenThreads;
 /// {
 /// }
 ///
-/// sent::<zruntime::lock::MutexGuard<'static, Rc<u8>>>();
+/// sent::<zruntime::sync::lock::MutexGuard<'static, Rc<u8>>>();
 /// ```
 ///
 /// ...and one of a `Cell` is not `Sync`, for sharing the guard shares the `&Cell` it dereferences
@@ -487,7 +487,7 @@ struct ASharedRuntimeWatchesOnlySourcesThatMayBeSharedBetweenThreads;
 /// {
 /// }
 ///
-/// shared::<zruntime::lock::MutexGuard<'static, Cell<u8>>>();
+/// shared::<zruntime::sync::lock::MutexGuard<'static, Cell<u8>>>();
 /// ```
 ///
 /// ...a read guard yields a `&T` and nothing more, so it is `Send` only where `T` is `Sync`, which
@@ -502,7 +502,7 @@ struct ASharedRuntimeWatchesOnlySourcesThatMayBeSharedBetweenThreads;
 /// {
 /// }
 ///
-/// sent::<zruntime::lock::RwLockReadGuard<'static, Cell<u8>>>();
+/// sent::<zruntime::sync::lock::RwLockReadGuard<'static, Cell<u8>>>();
 /// ```
 ///
 /// ...and it is `Sync` only where `T` is, for sharing the guard shares that `&T`...
@@ -516,7 +516,7 @@ struct ASharedRuntimeWatchesOnlySourcesThatMayBeSharedBetweenThreads;
 /// {
 /// }
 ///
-/// shared::<zruntime::lock::RwLockReadGuard<'static, Cell<u8>>>();
+/// shared::<zruntime::sync::lock::RwLockReadGuard<'static, Cell<u8>>>();
 /// ```
 ///
 /// ...a write guard of an `Rc` is not `Send`, for it would hand the `Rc` to the thread it goes to,
@@ -531,7 +531,7 @@ struct ASharedRuntimeWatchesOnlySourcesThatMayBeSharedBetweenThreads;
 /// {
 /// }
 ///
-/// sent::<zruntime::lock::RwLockWriteGuard<'static, Rc<u8>>>();
+/// sent::<zruntime::sync::lock::RwLockWriteGuard<'static, Rc<u8>>>();
 /// ```
 ///
 /// ...and a write guard of a `Cell`, which may be sent, is not `Sync`, for the same reason as a
@@ -546,7 +546,7 @@ struct ASharedRuntimeWatchesOnlySourcesThatMayBeSharedBetweenThreads;
 /// {
 /// }
 ///
-/// shared::<zruntime::lock::RwLockWriteGuard<'static, Cell<u8>>>();
+/// shared::<zruntime::sync::lock::RwLockWriteGuard<'static, Cell<u8>>>();
 /// ```
 ///
 /// ...while a guard that holds an `Arc` of its lock rather than a borrow is as `Send` as that
@@ -562,7 +562,7 @@ struct ASharedRuntimeWatchesOnlySourcesThatMayBeSharedBetweenThreads;
 /// {
 /// }
 ///
-/// sent::<zruntime::lock::MutexGuardArc<Rc<u8>>>();
+/// sent::<zruntime::sync::lock::MutexGuardArc<Rc<u8>>>();
 /// ```
 ///
 /// ...and one of a `Cell` is not `Sync`, as a mutex guard of one is not, though its `Arc` is: the
@@ -578,7 +578,7 @@ struct ASharedRuntimeWatchesOnlySourcesThatMayBeSharedBetweenThreads;
 /// {
 /// }
 ///
-/// shared::<zruntime::lock::MutexGuardArc<Cell<u8>>>();
+/// shared::<zruntime::sync::lock::MutexGuardArc<Cell<u8>>>();
 /// ```
 ///
 /// ...the `Arc` guards of a readers-writer lock are `Send` and `Sync` where the lock may be shared,
@@ -593,7 +593,7 @@ struct ASharedRuntimeWatchesOnlySourcesThatMayBeSharedBetweenThreads;
 /// {
 /// }
 ///
-/// sent::<zruntime::lock::RwLockReadGuardArc<Cell<u8>>>();
+/// sent::<zruntime::sync::lock::RwLockReadGuardArc<Cell<u8>>>();
 /// ```
 ///
 /// ...nor `Sync`...
@@ -607,7 +607,7 @@ struct ASharedRuntimeWatchesOnlySourcesThatMayBeSharedBetweenThreads;
 /// {
 /// }
 ///
-/// shared::<zruntime::lock::RwLockReadGuardArc<Cell<u8>>>();
+/// shared::<zruntime::sync::lock::RwLockReadGuardArc<Cell<u8>>>();
 /// ```
 ///
 /// ...a write guard of an `Rc` is not `Send`...
@@ -621,7 +621,7 @@ struct ASharedRuntimeWatchesOnlySourcesThatMayBeSharedBetweenThreads;
 /// {
 /// }
 ///
-/// sent::<zruntime::lock::RwLockWriteGuardArc<Rc<u8>>>();
+/// sent::<zruntime::sync::lock::RwLockWriteGuardArc<Rc<u8>>>();
 /// ```
 ///
 /// ...and a write guard of a `Cell` is neither `Send`, unlike a write guard that borrows the lock,
@@ -636,7 +636,7 @@ struct ASharedRuntimeWatchesOnlySourcesThatMayBeSharedBetweenThreads;
 /// {
 /// }
 ///
-/// sent::<zruntime::lock::RwLockWriteGuardArc<Cell<u8>>>();
+/// sent::<zruntime::sync::lock::RwLockWriteGuardArc<Cell<u8>>>();
 /// ```
 ///
 /// ...nor `Sync`.
@@ -650,7 +650,7 @@ struct ASharedRuntimeWatchesOnlySourcesThatMayBeSharedBetweenThreads;
 /// {
 /// }
 ///
-/// shared::<zruntime::lock::RwLockWriteGuardArc<Cell<u8>>>();
+/// shared::<zruntime::sync::lock::RwLockWriteGuardArc<Cell<u8>>>();
 /// ```
 ///
 /// A once cell has its value set by one task, which may be on any thread, and handed by reference
@@ -666,7 +666,7 @@ struct ASharedRuntimeWatchesOnlySourcesThatMayBeSharedBetweenThreads;
 /// {
 /// }
 ///
-/// sent::<zruntime::lock::OnceCell<Rc<u8>>>();
+/// sent::<zruntime::sync::lock::OnceCell<Rc<u8>>>();
 /// ```
 ///
 /// ...and is shared with another only where its value may be shared as well as sent, so a cell of a
@@ -682,7 +682,7 @@ struct ASharedRuntimeWatchesOnlySourcesThatMayBeSharedBetweenThreads;
 /// {
 /// }
 ///
-/// shared::<zruntime::lock::OnceCell<Cell<u8>>>();
+/// shared::<zruntime::sync::lock::OnceCell<Cell<u8>>>();
 /// ```
 ///
 /// Where the value's own bounds hold, the locks and their guards are `Send` and `Sync` as far as
@@ -699,7 +699,7 @@ struct ASharedRuntimeWatchesOnlySourcesThatMayBeSharedBetweenThreads;
 /// ```
 /// use std::{cell::Cell, sync::Arc};
 ///
-/// use zruntime::lock::{
+/// use zruntime::sync::lock::{
 ///     Barrier, BarrierWaitResult, Mutex, MutexGuard, MutexGuardArc, OnceCell, RwLock,
 ///     RwLockReadGuard, RwLockReadGuardArc, RwLockWriteGuard, RwLockWriteGuardArc, Semaphore,
 ///     SemaphoreGuard, SemaphoreGuardArc,
@@ -796,7 +796,7 @@ struct LocksAreAsSendAndSyncAsTheirValues;
 /// {
 /// }
 ///
-/// sent::<zruntime::mpmc::Sender<Rc<()>>>();
+/// sent::<zruntime::sync::mpmc::Sender<Rc<()>>>();
 /// ```
 ///
 /// ...nor `Sync`, since sharing it lets one thread after another send an `Rc`...
@@ -810,7 +810,7 @@ struct LocksAreAsSendAndSyncAsTheirValues;
 /// {
 /// }
 ///
-/// shared::<zruntime::mpmc::Sender<Rc<()>>>();
+/// shared::<zruntime::sync::mpmc::Sender<Rc<()>>>();
 /// ```
 ///
 /// ...and a receiver of an `Rc` is not `Send` either, for it would hand the `Rc`s it receives to
@@ -825,7 +825,7 @@ struct LocksAreAsSendAndSyncAsTheirValues;
 /// {
 /// }
 ///
-/// sent::<zruntime::mpmc::Receiver<Rc<()>>>();
+/// sent::<zruntime::sync::mpmc::Receiver<Rc<()>>>();
 /// ```
 ///
 /// ...nor `Sync`, since sharing it lets one thread after another receive one.
@@ -839,7 +839,7 @@ struct LocksAreAsSendAndSyncAsTheirValues;
 /// {
 /// }
 ///
-/// shared::<zruntime::mpmc::Receiver<Rc<()>>>();
+/// shared::<zruntime::sync::mpmc::Receiver<Rc<()>>>();
 /// ```
 ///
 /// Where the messages may be sent, both ends are `Send` and `Sync`, even where the messages are not
@@ -851,7 +851,7 @@ struct LocksAreAsSendAndSyncAsTheirValues;
 /// ```
 /// use std::{cell::Cell, num::NonZeroUsize};
 ///
-/// use zruntime::mpmc::{Receiver, Sender, bounded};
+/// use zruntime::sync::mpmc::{Receiver, Sender, bounded};
 ///
 /// fn sent_and_shared<T>()
 /// where

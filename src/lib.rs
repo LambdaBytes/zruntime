@@ -18,24 +18,16 @@
 
 #[cfg(feature = "runtime")]
 mod async_io;
-#[cfg(feature = "broadcast")]
-pub mod broadcast;
 #[cfg(any(feature = "runtime", feature = "fs"))]
 mod coop;
 #[cfg(feature = "helper")]
 mod driver;
-#[cfg(feature = "event")]
-mod event;
 #[cfg(feature = "fs")]
 pub mod fs;
-#[cfg(feature = "lock")]
-pub mod lock;
 #[cfg(feature = "runtime")]
 mod log;
 #[cfg(feature = "runtime")]
 mod mode;
-#[cfg(feature = "mpmc")]
-pub mod mpmc;
 #[cfg(any(feature = "tcp", feature = "udp", all(feature = "unix", unix)))]
 pub mod net;
 #[cfg(feature = "runtime")]
@@ -50,6 +42,8 @@ mod runtime;
 mod scheduler;
 #[cfg(all(feature = "signal", any(unix, windows)))]
 pub mod signal;
+#[cfg(feature = "event")]
+pub mod sync;
 #[cfg(all(feature = "runtime", any(unix, target_os = "wasi")))]
 mod sys;
 #[cfg(feature = "runtime")]
@@ -79,8 +73,6 @@ use std::{
 pub use async_io::AsyncIo;
 #[cfg(feature = "runtime")]
 pub use coop::unconstrained;
-#[cfg(feature = "event")]
-pub use event::{Event, EventListener};
 #[cfg(feature = "runtime")]
 use mode::sealed::Sealed as _;
 #[cfg(feature = "runtime")]

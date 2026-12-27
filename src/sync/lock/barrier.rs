@@ -8,7 +8,7 @@ use std::{
     sync::{self, PoisonError},
 };
 
-use crate::Event;
+use crate::sync::Event;
 
 /// A barrier that makes tasks wait for each other, without blocking the thread.
 ///
@@ -28,7 +28,7 @@ use crate::Event;
 /// The barrier needs no runtime and works under any executor. It is `Send` and `Sync`, and so are
 /// the futures that wait at it. A task that panics instead of arriving leaves the others waiting
 /// for it, and nothing is poisoned. A task that gives up its wait is no longer counted: see
-/// [giving up a wait](crate::lock#giving-up-a-wait).
+/// [giving up a wait](super#giving-up-a-wait).
 ///
 /// # Example
 ///
@@ -38,7 +38,7 @@ use crate::Event;
 /// use std::{sync::Arc, thread};
 ///
 /// use futures::executor::block_on;
-/// use zruntime::lock::Barrier;
+/// use zruntime::sync::lock::Barrier;
 ///
 /// let barrier = Arc::new(Barrier::new(3));
 /// let threads: Vec<_> = (0..3)
@@ -77,7 +77,7 @@ impl Barrier {
     ///
     /// ```
     /// use futures::executor::block_on;
-    /// use zruntime::lock::Barrier;
+    /// use zruntime::sync::lock::Barrier;
     ///
     /// static GATE: Barrier = Barrier::new(1);
     ///
@@ -106,7 +106,7 @@ impl Barrier {
     ///
     /// Dropping the future after its first poll and before it completes gives up the wait. The task
     /// is no longer counted as arrived, unless the round has completed by then. See
-    /// [giving up a wait](crate::lock#giving-up-a-wait).
+    /// [giving up a wait](super#giving-up-a-wait).
     ///
     /// # Example
     ///
@@ -114,7 +114,7 @@ impl Barrier {
     ///
     /// ```
     /// use futures::{executor::block_on, future::join};
-    /// use zruntime::lock::Barrier;
+    /// use zruntime::sync::lock::Barrier;
     ///
     /// let barrier = Barrier::new(2);
     ///
@@ -191,7 +191,7 @@ impl BarrierWaitResult {
     ///
     /// ```
     /// use futures::executor::block_on;
-    /// use zruntime::lock::Barrier;
+    /// use zruntime::sync::lock::Barrier;
     ///
     /// // A barrier for one task completes every round with the task that arrives.
     /// let barrier = Barrier::new(1);

@@ -36,7 +36,7 @@ use futures::executor::block_on;
 use ntest::timeout;
 
 use super::{handoff, linger, poll_once, ready};
-use crate::lock::{PATIENCE, Semaphore, SemaphoreGuard};
+use crate::sync::lock::{PATIENCE, Semaphore, SemaphoreGuard};
 
 /// A semaphore lets in as many holders as it has permits, each at once, and makes the next one
 /// wait until a holder gives its permit back.

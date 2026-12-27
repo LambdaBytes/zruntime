@@ -30,7 +30,7 @@ use ntest::timeout;
 
 use super::{or, yield_now};
 #[cfg(feature = "event")]
-use crate::Event;
+use crate::sync::Event;
 use crate::{
     AsSource, Interest, Interval, Local, LocalRuntime, MissedTickBehavior, Mode, Registration,
     Runtime, Shared, SharedRuntime, Sleep, Task, TimedOut, Timeout, runtime::BATCH,

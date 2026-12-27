@@ -56,7 +56,7 @@ use std::{
 };
 
 use criterion::{BatchSize, Criterion, Throughput, criterion_group, criterion_main};
-use zruntime::{
+use zruntime::sync::{
     Event, EventListener,
     lock::{Mutex, Semaphore},
 };

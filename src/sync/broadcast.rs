@@ -25,7 +25,7 @@
 //! use std::num::NonZeroUsize;
 //!
 //! use futures::{executor::block_on, stream::StreamExt};
-//! use zruntime::broadcast::{TryRecvError, channel};
+//! use zruntime::sync::broadcast::{TryRecvError, channel};
 //!
 //! block_on(async move {
 //!     let (s1, mut r1) = channel(NonZeroUsize::new(2).unwrap());
@@ -62,8 +62,8 @@
 //! # Comparison with other crates
 //!
 //! * [`async-channel`] delivers each message to one receiver. This channel delivers each message to
-//!   every receiver, by cloning it. The `mpmc` module of this crate, built on [`Event`] like this
-//!   one, is a channel of the first kind (it requires the `mpmc` feature).
+//!   every receiver, by cloning it. The `sync::mpmc` module of this crate, built on [`Event`] like
+//!   this one, is a channel of the first kind (it requires the `mpmc` feature).
 //! * [`broadcaster`] has no sender and receiver split. Both sides use clones of one
 //!   `BroadcastChannel`, and a message sent on one clone goes to all clones, including the sending
 //!   one. Without the split, you often have to drain the channel on the sending side yourself.
@@ -98,7 +98,7 @@ use std::{
 
 use futures_core::{ready, stream::Stream};
 
-use crate::{Event, EventListener};
+use crate::sync::{Event, EventListener};
 
 /// Creates a broadcast channel that holds at most `cap` messages.
 ///
@@ -109,7 +109,7 @@ use crate::{Event, EventListener};
 /// ```
 /// # futures::executor::block_on(async {
 /// use std::num::NonZeroUsize;
-/// use zruntime::broadcast::{TryRecvError, TrySendError, channel};
+/// use zruntime::sync::broadcast::{TryRecvError, TrySendError, channel};
 ///
 /// let (s, mut r1) = channel(NonZeroUsize::new(1).unwrap());
 /// let mut r2 = r1.clone();
@@ -168,7 +168,7 @@ impl<T> Sender<T> {
     ///
     /// ```
     /// use std::num::NonZeroUsize;
-    /// use zruntime::broadcast::channel;
+    /// use zruntime::sync::broadcast::channel;
     ///
     /// let (s, _r) = channel::<i32>(NonZeroUsize::new(5).unwrap());
     /// assert_eq!(s.capacity().get(), 5);
@@ -187,7 +187,7 @@ impl<T> Sender<T> {
     ///
     /// ```
     /// use std::num::NonZeroUsize;
-    /// use zruntime::broadcast::{TryRecvError, TrySendError, channel};
+    /// use zruntime::sync::broadcast::{TryRecvError, TrySendError, channel};
     ///
     /// let (mut s, mut r) = channel::<i32>(NonZeroUsize::new(3).unwrap());
     /// assert_eq!(s.capacity().get(), 3);
@@ -218,7 +218,7 @@ impl<T> Sender<T> {
     ///
     /// ```
     /// use std::num::NonZeroUsize;
-    /// use zruntime::broadcast::channel;
+    /// use zruntime::sync::broadcast::channel;
     ///
     /// let (s, _r) = channel::<i32>(NonZeroUsize::new(5).unwrap());
     /// assert!(!s.overflow());
@@ -238,7 +238,7 @@ impl<T> Sender<T> {
     ///
     /// ```
     /// use std::num::NonZeroUsize;
-    /// use zruntime::broadcast::{TryRecvError, TrySendError, channel};
+    /// use zruntime::sync::broadcast::{TryRecvError, TrySendError, channel};
     ///
     /// let (mut s, mut r) = channel::<i32>(NonZeroUsize::new(2).unwrap());
     /// s.try_broadcast(1).unwrap();
@@ -266,7 +266,7 @@ impl<T> Sender<T> {
     ///
     /// ```
     /// use std::num::NonZeroUsize;
-    /// use zruntime::broadcast::channel;
+    /// use zruntime::sync::broadcast::channel;
     ///
     /// let (s, _) = channel::<i32>(NonZeroUsize::new(5).unwrap());
     /// assert!(s.await_active());
@@ -286,7 +286,7 @@ impl<T> Sender<T> {
     /// ```
     /// # futures::executor::block_on(async {
     /// use std::num::NonZeroUsize;
-    /// use zruntime::broadcast::{SendError, channel};
+    /// use zruntime::sync::broadcast::{SendError, channel};
     ///
     /// let (mut s, r) = channel::<i32>(NonZeroUsize::new(2).unwrap());
     /// s.broadcast(1).await.unwrap();
@@ -313,7 +313,7 @@ impl<T> Sender<T> {
     /// ```
     /// # futures::executor::block_on(async {
     /// use std::num::NonZeroUsize;
-    /// use zruntime::broadcast::{RecvError, channel};
+    /// use zruntime::sync::broadcast::{RecvError, channel};
     ///
     /// let (s, mut r) = channel(NonZeroUsize::new(1).unwrap());
     /// s.broadcast(1).await.unwrap();
@@ -334,7 +334,7 @@ impl<T> Sender<T> {
     /// ```
     /// # futures::executor::block_on(async {
     /// use std::num::NonZeroUsize;
-    /// use zruntime::broadcast::channel;
+    /// use zruntime::sync::broadcast::channel;
     ///
     /// let (s, r) = channel::<()>(NonZeroUsize::new(1).unwrap());
     /// assert!(!s.is_closed());
@@ -354,7 +354,7 @@ impl<T> Sender<T> {
     /// ```
     /// # futures::executor::block_on(async {
     /// use std::num::NonZeroUsize;
-    /// use zruntime::broadcast::channel;
+    /// use zruntime::sync::broadcast::channel;
     ///
     /// let (s, _r) = channel(NonZeroUsize::new(1).unwrap());
     ///
@@ -374,7 +374,7 @@ impl<T> Sender<T> {
     /// ```
     /// # futures::executor::block_on(async {
     /// use std::num::NonZeroUsize;
-    /// use zruntime::broadcast::channel;
+    /// use zruntime::sync::broadcast::channel;
     ///
     /// let (s, _r) = channel(NonZeroUsize::new(1).unwrap());
     ///
@@ -396,7 +396,7 @@ impl<T> Sender<T> {
     /// ```
     /// # futures::executor::block_on(async {
     /// use std::num::NonZeroUsize;
-    /// use zruntime::broadcast::channel;
+    /// use zruntime::sync::broadcast::channel;
     ///
     /// let (s, _r) = channel(NonZeroUsize::new(2).unwrap());
     /// assert_eq!(s.len(), 0);
@@ -418,7 +418,7 @@ impl<T> Sender<T> {
     ///
     /// ```
     /// use std::num::NonZeroUsize;
-    /// use zruntime::broadcast::channel;
+    /// use zruntime::sync::broadcast::channel;
     ///
     /// let (s, r) = channel::<()>(NonZeroUsize::new(1).unwrap());
     /// assert_eq!(s.receiver_count(), 1);
@@ -439,7 +439,7 @@ impl<T> Sender<T> {
     ///
     /// ```
     /// use std::num::NonZeroUsize;
-    /// use zruntime::broadcast::channel;
+    /// use zruntime::sync::broadcast::channel;
     ///
     /// let (s, r) = channel::<()>(NonZeroUsize::new(1).unwrap());
     /// assert_eq!(s.receiver_count(), 1);
@@ -461,7 +461,7 @@ impl<T> Sender<T> {
     /// ```
     /// # futures::executor::block_on(async {
     /// use std::num::NonZeroUsize;
-    /// use zruntime::broadcast::channel;
+    /// use zruntime::sync::broadcast::channel;
     ///
     /// let (s, _r) = channel::<()>(NonZeroUsize::new(1).unwrap());
     /// assert_eq!(s.sender_count(), 1);
@@ -484,7 +484,7 @@ impl<T> Sender<T> {
     /// ```
     /// # futures::executor::block_on(async {
     /// use std::num::NonZeroUsize;
-    /// use zruntime::broadcast::{RecvError, channel};
+    /// use zruntime::sync::broadcast::{RecvError, channel};
     ///
     /// let (s, mut r1) = channel(NonZeroUsize::new(2).unwrap());
     ///
@@ -534,7 +534,7 @@ impl<T: Clone> Sender<T> {
     /// ```
     /// # futures::executor::block_on(async {
     /// use std::num::NonZeroUsize;
-    /// use zruntime::broadcast::{SendError, channel};
+    /// use zruntime::sync::broadcast::{SendError, channel};
     ///
     /// let (s, r) = channel(NonZeroUsize::new(1).unwrap());
     ///
@@ -569,7 +569,7 @@ impl<T: Clone> Sender<T> {
     ///
     /// ```
     /// use std::num::NonZeroUsize;
-    /// use zruntime::broadcast::{TrySendError, channel};
+    /// use zruntime::sync::broadcast::{TrySendError, channel};
     ///
     /// let (s, r) = channel(NonZeroUsize::new(1).unwrap());
     ///
@@ -663,7 +663,7 @@ impl<T> Receiver<T> {
     ///
     /// ```
     /// use std::num::NonZeroUsize;
-    /// use zruntime::broadcast::channel;
+    /// use zruntime::sync::broadcast::channel;
     ///
     /// let (_s, r) = channel::<i32>(NonZeroUsize::new(5).unwrap());
     /// assert_eq!(r.capacity().get(), 5);
@@ -682,7 +682,7 @@ impl<T> Receiver<T> {
     ///
     /// ```
     /// use std::num::NonZeroUsize;
-    /// use zruntime::broadcast::{TryRecvError, TrySendError, channel};
+    /// use zruntime::sync::broadcast::{TryRecvError, TrySendError, channel};
     ///
     /// let (s, mut r) = channel::<i32>(NonZeroUsize::new(3).unwrap());
     /// assert_eq!(r.capacity().get(), 3);
@@ -713,7 +713,7 @@ impl<T> Receiver<T> {
     ///
     /// ```
     /// use std::num::NonZeroUsize;
-    /// use zruntime::broadcast::channel;
+    /// use zruntime::sync::broadcast::channel;
     ///
     /// let (_s, r) = channel::<i32>(NonZeroUsize::new(5).unwrap());
     /// assert!(!r.overflow());
@@ -733,7 +733,7 @@ impl<T> Receiver<T> {
     ///
     /// ```
     /// use std::num::NonZeroUsize;
-    /// use zruntime::broadcast::{TryRecvError, TrySendError, channel};
+    /// use zruntime::sync::broadcast::{TryRecvError, TrySendError, channel};
     ///
     /// let (s, mut r) = channel::<i32>(NonZeroUsize::new(2).unwrap());
     /// s.try_broadcast(1).unwrap();
@@ -761,7 +761,7 @@ impl<T> Receiver<T> {
     ///
     /// ```
     /// use std::num::NonZeroUsize;
-    /// use zruntime::broadcast::channel;
+    /// use zruntime::sync::broadcast::channel;
     ///
     /// let (_, r) = channel::<i32>(NonZeroUsize::new(5).unwrap());
     /// assert!(r.await_active());
@@ -781,7 +781,7 @@ impl<T> Receiver<T> {
     /// ```
     /// # futures::executor::block_on(async {
     /// use std::num::NonZeroUsize;
-    /// use zruntime::broadcast::{SendError, channel};
+    /// use zruntime::sync::broadcast::{SendError, channel};
     ///
     /// let (s, mut r) = channel::<i32>(NonZeroUsize::new(2).unwrap());
     /// s.broadcast(1).await.unwrap();
@@ -808,7 +808,7 @@ impl<T> Receiver<T> {
     /// ```
     /// # futures::executor::block_on(async {
     /// use std::num::NonZeroUsize;
-    /// use zruntime::broadcast::{RecvError, channel};
+    /// use zruntime::sync::broadcast::{RecvError, channel};
     ///
     /// let (s, mut r) = channel(NonZeroUsize::new(1).unwrap());
     /// s.broadcast(1).await.unwrap();
@@ -829,7 +829,7 @@ impl<T> Receiver<T> {
     /// ```
     /// # futures::executor::block_on(async {
     /// use std::num::NonZeroUsize;
-    /// use zruntime::broadcast::channel;
+    /// use zruntime::sync::broadcast::channel;
     ///
     /// let (s, r) = channel::<()>(NonZeroUsize::new(1).unwrap());
     /// assert!(!s.is_closed());
@@ -849,7 +849,7 @@ impl<T> Receiver<T> {
     /// ```
     /// # futures::executor::block_on(async {
     /// use std::num::NonZeroUsize;
-    /// use zruntime::broadcast::channel;
+    /// use zruntime::sync::broadcast::channel;
     ///
     /// let (s, _r) = channel(NonZeroUsize::new(1).unwrap());
     ///
@@ -869,7 +869,7 @@ impl<T> Receiver<T> {
     /// ```
     /// # futures::executor::block_on(async {
     /// use std::num::NonZeroUsize;
-    /// use zruntime::broadcast::channel;
+    /// use zruntime::sync::broadcast::channel;
     ///
     /// let (s, _r) = channel(NonZeroUsize::new(1).unwrap());
     ///
@@ -891,7 +891,7 @@ impl<T> Receiver<T> {
     /// ```
     /// # futures::executor::block_on(async {
     /// use std::num::NonZeroUsize;
-    /// use zruntime::broadcast::channel;
+    /// use zruntime::sync::broadcast::channel;
     ///
     /// let (s, _r) = channel(NonZeroUsize::new(2).unwrap());
     /// assert_eq!(s.len(), 0);
@@ -913,7 +913,7 @@ impl<T> Receiver<T> {
     ///
     /// ```
     /// use std::num::NonZeroUsize;
-    /// use zruntime::broadcast::channel;
+    /// use zruntime::sync::broadcast::channel;
     ///
     /// let (s, r) = channel::<()>(NonZeroUsize::new(1).unwrap());
     /// assert_eq!(s.receiver_count(), 1);
@@ -934,7 +934,7 @@ impl<T> Receiver<T> {
     ///
     /// ```
     /// use std::num::NonZeroUsize;
-    /// use zruntime::broadcast::channel;
+    /// use zruntime::sync::broadcast::channel;
     ///
     /// let (s, r) = channel::<()>(NonZeroUsize::new(1).unwrap());
     /// assert_eq!(s.receiver_count(), 1);
@@ -956,7 +956,7 @@ impl<T> Receiver<T> {
     /// ```
     /// # futures::executor::block_on(async {
     /// use std::num::NonZeroUsize;
-    /// use zruntime::broadcast::channel;
+    /// use zruntime::sync::broadcast::channel;
     ///
     /// let (s, _r) = channel::<()>(NonZeroUsize::new(1).unwrap());
     /// assert_eq!(s.sender_count(), 1);
@@ -984,7 +984,7 @@ impl<T> Receiver<T> {
     /// ```
     /// # futures::executor::block_on(async {
     /// use std::num::NonZeroUsize;
-    /// use zruntime::broadcast::{TrySendError, channel};
+    /// use zruntime::sync::broadcast::{TrySendError, channel};
     ///
     /// let (s, r) = channel(NonZeroUsize::new(1).unwrap());
     /// let inactive = r.deactivate();
@@ -1030,7 +1030,7 @@ impl<T: Clone> Receiver<T> {
     /// ```
     /// # futures::executor::block_on(async {
     /// use std::num::NonZeroUsize;
-    /// use zruntime::broadcast::{RecvError, channel};
+    /// use zruntime::sync::broadcast::{RecvError, channel};
     ///
     /// let (s, mut r1) = channel(NonZeroUsize::new(1).unwrap());
     /// let mut r2 = r1.clone();
@@ -1074,7 +1074,7 @@ impl<T: Clone> Receiver<T> {
     /// ```
     /// # futures::executor::block_on(async {
     /// use std::num::NonZeroUsize;
-    /// use zruntime::broadcast::{TryRecvError, channel};
+    /// use zruntime::sync::broadcast::{TryRecvError, channel};
     ///
     /// let (s, mut r1) = channel(NonZeroUsize::new(1).unwrap());
     /// let mut r2 = r1.clone();
@@ -1119,7 +1119,7 @@ impl<T: Clone> Receiver<T> {
     /// ```
     /// # futures::executor::block_on(async {
     /// use std::num::NonZeroUsize;
-    /// use zruntime::broadcast::{RecvError, channel};
+    /// use zruntime::sync::broadcast::{RecvError, channel};
     ///
     /// let (s1, mut r) = channel(NonZeroUsize::new(2).unwrap());
     ///
@@ -1154,7 +1154,7 @@ impl<T: Clone> Receiver<T> {
     /// ```
     /// # futures::executor::block_on(async {
     /// use std::num::NonZeroUsize;
-    /// use zruntime::broadcast::{RecvError, channel};
+    /// use zruntime::sync::broadcast::{RecvError, channel};
     ///
     /// let (s, mut r1) = channel(NonZeroUsize::new(2).unwrap());
     ///
@@ -1208,7 +1208,7 @@ impl<T: Clone> Receiver<T> {
     /// };
     ///
     /// use futures_core::Stream;
-    /// use zruntime::broadcast::{Receiver, RecvError};
+    /// use zruntime::sync::broadcast::{Receiver, RecvError};
     ///
     /// struct MyStream(Receiver<i32>);
     ///
@@ -1327,7 +1327,7 @@ impl<T> Clone for Receiver<T> {
     /// ```
     /// # futures::executor::block_on(async {
     /// use std::num::NonZeroUsize;
-    /// use zruntime::broadcast::{RecvError, channel};
+    /// use zruntime::sync::broadcast::{RecvError, channel};
     ///
     /// let (s, mut r1) = channel(NonZeroUsize::new(1).unwrap());
     ///
@@ -1404,7 +1404,7 @@ impl<T> InactiveReceiver<T> {
     ///
     /// ```
     /// use std::num::NonZeroUsize;
-    /// use zruntime::broadcast::{TrySendError, channel};
+    /// use zruntime::sync::broadcast::{TrySendError, channel};
     ///
     /// let (s, r) = channel(NonZeroUsize::new(1).unwrap());
     /// let inactive = r.deactivate();
@@ -1426,7 +1426,7 @@ impl<T> InactiveReceiver<T> {
     ///
     /// ```
     /// use std::num::NonZeroUsize;
-    /// use zruntime::broadcast::{TrySendError, channel};
+    /// use zruntime::sync::broadcast::{TrySendError, channel};
     ///
     /// let (s, r) = channel(NonZeroUsize::new(1).unwrap());
     /// let inactive = r.deactivate();
@@ -1486,7 +1486,7 @@ impl<T> InactiveReceiver<T> {
     ///
     /// ```
     /// use std::num::NonZeroUsize;
-    /// use zruntime::broadcast::channel;
+    /// use zruntime::sync::broadcast::channel;
     ///
     /// let (_, r) = channel::<i32>(NonZeroUsize::new(5).unwrap());
     /// let r = r.deactivate();
@@ -1507,7 +1507,7 @@ impl<T> InactiveReceiver<T> {
     /// ```
     /// # futures::executor::block_on(async {
     /// use std::num::NonZeroUsize;
-    /// use zruntime::broadcast::{SendError, channel};
+    /// use zruntime::sync::broadcast::{SendError, channel};
     ///
     /// let (s, r) = channel::<i32>(NonZeroUsize::new(2).unwrap());
     /// s.broadcast(1).await.unwrap();
@@ -1572,7 +1572,7 @@ impl<T> InactiveReceiver<T> {
     ///
     /// ```
     /// use std::num::NonZeroUsize;
-    /// use zruntime::broadcast::channel;
+    /// use zruntime::sync::broadcast::channel;
     ///
     /// let (s, r) = channel::<()>(NonZeroUsize::new(1).unwrap());
     /// assert_eq!(s.receiver_count(), 1);
@@ -1593,7 +1593,7 @@ impl<T> InactiveReceiver<T> {
     ///
     /// ```
     /// use std::num::NonZeroUsize;
-    /// use zruntime::broadcast::channel;
+    /// use zruntime::sync::broadcast::channel;
     ///
     /// let (s, r) = channel::<()>(NonZeroUsize::new(1).unwrap());
     /// assert_eq!(s.receiver_count(), 1);

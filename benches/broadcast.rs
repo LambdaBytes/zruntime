@@ -14,7 +14,7 @@ use std::num::NonZeroUsize;
 
 use criterion::{Criterion, Throughput, criterion_group, criterion_main};
 use futures::executor::block_on;
-use zruntime::broadcast::channel;
+use zruntime::sync::broadcast::channel;
 
 /// Times sending one message and receiving it on every one of a growing set of receivers.
 fn broadcast_and_recv(c: &mut Criterion) {

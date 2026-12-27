@@ -34,7 +34,7 @@
 //! use std::num::NonZeroUsize;
 //!
 //! use futures::executor::block_on;
-//! use zruntime::mpmc::{RecvError, TrySendError, bounded};
+//! use zruntime::sync::mpmc::{RecvError, TrySendError, bounded};
 //!
 //! block_on(async {
 //!     let (s1, r1) = bounded(NonZeroUsize::new(2).unwrap());
@@ -75,7 +75,7 @@
 //! # {
 //! use std::{num::NonZeroUsize, thread};
 //!
-//! use zruntime::{LocalRuntime, mpmc};
+//! use zruntime::{LocalRuntime, sync::mpmc};
 //!
 //! let (jobs, job_receiver) = mpmc::bounded::<u64>(NonZeroUsize::new(16).unwrap());
 //! let (result_sender, results) = mpmc::unbounded();
@@ -194,7 +194,7 @@
 //!
 //! [`Stream`]: futures_core::Stream
 //! [`NonZeroUsize`]: std::num::NonZeroUsize
-//! [`broadcast`]: https://docs.rs/zruntime/latest/zruntime/broadcast/index.html
+//! [`broadcast`]: https://docs.rs/zruntime/latest/zruntime/sync/broadcast/index.html
 //! [`async-channel`]: https://crates.io/crates/async-channel
 //! [`mpsc`]: https://docs.rs/tokio/1.53.1/tokio/sync/mpsc/index.html
 
@@ -216,7 +216,7 @@ use futures_core::{
     stream::{FusedStream, Stream},
 };
 
-use crate::{Event, EventListener};
+use crate::sync::{Event, EventListener};
 
 /// Creates a channel that holds at most `cap` messages.
 ///
@@ -231,7 +231,7 @@ use crate::{Event, EventListener};
 /// ```
 /// use std::num::NonZeroUsize;
 ///
-/// use zruntime::mpmc::{TrySendError, bounded};
+/// use zruntime::sync::mpmc::{TrySendError, bounded};
 ///
 /// let (s, r) = bounded(NonZeroUsize::MIN);
 ///
@@ -253,7 +253,7 @@ pub fn bounded<T>(cap: NonZeroUsize) -> (Sender<T>, Receiver<T>) {
 /// # Example
 ///
 /// ```
-/// use zruntime::mpmc::unbounded;
+/// use zruntime::sync::mpmc::unbounded;
 ///
 /// let (s, r) = unbounded();
 ///
@@ -301,7 +301,7 @@ impl<T> Sender<T> {
     /// use std::num::NonZeroUsize;
     ///
     /// use futures::{executor::block_on, future::join};
-    /// use zruntime::mpmc::bounded;
+    /// use zruntime::sync::mpmc::bounded;
     ///
     /// let (s, r) = bounded(NonZeroUsize::MIN);
     ///
@@ -336,7 +336,7 @@ impl<T> Sender<T> {
     /// ```
     /// use std::num::NonZeroUsize;
     ///
-    /// use zruntime::mpmc::{TrySendError, bounded};
+    /// use zruntime::sync::mpmc::{TrySendError, bounded};
     ///
     /// let (s, r) = bounded(NonZeroUsize::MIN);
     ///
@@ -361,7 +361,7 @@ impl<T> Sender<T> {
     /// # Example
     ///
     /// ```
-    /// use zruntime::mpmc::{TryRecvError, TrySendError, unbounded};
+    /// use zruntime::sync::mpmc::{TryRecvError, TrySendError, unbounded};
     ///
     /// let (s, r) = unbounded();
     /// s.try_send(1).unwrap();
@@ -386,7 +386,7 @@ impl<T> Sender<T> {
     /// # Example
     ///
     /// ```
-    /// use zruntime::mpmc::unbounded;
+    /// use zruntime::sync::mpmc::unbounded;
     ///
     /// let (s, r) = unbounded::<()>();
     /// assert!(!s.is_closed());
@@ -403,7 +403,7 @@ impl<T> Sender<T> {
     /// # Example
     ///
     /// ```
-    /// use zruntime::mpmc::unbounded;
+    /// use zruntime::sync::mpmc::unbounded;
     ///
     /// let (s, _r) = unbounded();
     /// assert!(s.is_empty());
@@ -424,7 +424,7 @@ impl<T> Sender<T> {
     /// ```
     /// use std::num::NonZeroUsize;
     ///
-    /// use zruntime::mpmc::{bounded, unbounded};
+    /// use zruntime::sync::mpmc::{bounded, unbounded};
     ///
     /// let (s, _r) = bounded(NonZeroUsize::MIN);
     /// assert!(!s.is_full());
@@ -447,7 +447,7 @@ impl<T> Sender<T> {
     /// # Example
     ///
     /// ```
-    /// use zruntime::mpmc::unbounded;
+    /// use zruntime::sync::mpmc::unbounded;
     ///
     /// let (s, r) = unbounded();
     /// assert_eq!(s.len(), 0);
@@ -470,7 +470,7 @@ impl<T> Sender<T> {
     /// ```
     /// use std::num::NonZeroUsize;
     ///
-    /// use zruntime::mpmc::{bounded, unbounded};
+    /// use zruntime::sync::mpmc::{bounded, unbounded};
     ///
     /// let (s, _r) = bounded::<()>(NonZeroUsize::new(5).unwrap());
     /// assert_eq!(s.capacity(), NonZeroUsize::new(5));
@@ -487,7 +487,7 @@ impl<T> Sender<T> {
     /// # Example
     ///
     /// ```
-    /// use zruntime::mpmc::unbounded;
+    /// use zruntime::sync::mpmc::unbounded;
     ///
     /// let (s1, _r) = unbounded::<()>();
     /// assert_eq!(s1.sender_count(), 1);
@@ -507,7 +507,7 @@ impl<T> Sender<T> {
     /// # Example
     ///
     /// ```
-    /// use zruntime::mpmc::unbounded;
+    /// use zruntime::sync::mpmc::unbounded;
     ///
     /// let (s, r1) = unbounded::<()>();
     /// assert_eq!(s.receiver_count(), 1);
@@ -529,7 +529,7 @@ impl<T> Clone for Sender<T> {
     /// # Example
     ///
     /// ```
-    /// use zruntime::mpmc::{TryRecvError, unbounded};
+    /// use zruntime::sync::mpmc::{TryRecvError, unbounded};
     ///
     /// let (s1, r) = unbounded();
     /// let s2 = s1.clone();
@@ -589,7 +589,7 @@ impl<T> fmt::Debug for Sender<T> {
 ///
 /// ```
 /// use futures::{executor::block_on, stream::StreamExt};
-/// use zruntime::mpmc::unbounded;
+/// use zruntime::sync::mpmc::unbounded;
 ///
 /// let (s, r) = unbounded();
 /// s.try_send(1).unwrap();
@@ -627,7 +627,7 @@ impl<T> Receiver<T> {
     ///
     /// ```
     /// use futures::executor::block_on;
-    /// use zruntime::mpmc::{RecvError, unbounded};
+    /// use zruntime::sync::mpmc::{RecvError, unbounded};
     ///
     /// let (s, r) = unbounded();
     /// s.try_send(1).unwrap();
@@ -657,7 +657,7 @@ impl<T> Receiver<T> {
     /// # Example
     ///
     /// ```
-    /// use zruntime::mpmc::{TryRecvError, unbounded};
+    /// use zruntime::sync::mpmc::{TryRecvError, unbounded};
     ///
     /// let (s, r) = unbounded();
     /// assert_eq!(r.try_recv(), Err(TryRecvError::Empty));
@@ -683,7 +683,7 @@ impl<T> Receiver<T> {
     /// # Example
     ///
     /// ```
-    /// use zruntime::mpmc::{TryRecvError, TrySendError, unbounded};
+    /// use zruntime::sync::mpmc::{TryRecvError, TrySendError, unbounded};
     ///
     /// let (s, r) = unbounded();
     /// s.try_send(1).unwrap();
@@ -706,7 +706,7 @@ impl<T> Receiver<T> {
     /// # Example
     ///
     /// ```
-    /// use zruntime::mpmc::unbounded;
+    /// use zruntime::sync::mpmc::unbounded;
     ///
     /// let (s, r) = unbounded::<()>();
     /// assert!(!r.is_closed());
@@ -723,7 +723,7 @@ impl<T> Receiver<T> {
     /// # Example
     ///
     /// ```
-    /// use zruntime::mpmc::unbounded;
+    /// use zruntime::sync::mpmc::unbounded;
     ///
     /// let (s, r) = unbounded();
     /// assert!(r.is_empty());
@@ -744,7 +744,7 @@ impl<T> Receiver<T> {
     /// ```
     /// use std::num::NonZeroUsize;
     ///
-    /// use zruntime::mpmc::bounded;
+    /// use zruntime::sync::mpmc::bounded;
     ///
     /// let (s, r) = bounded(NonZeroUsize::MIN);
     /// assert!(!r.is_full());
@@ -764,7 +764,7 @@ impl<T> Receiver<T> {
     /// # Example
     ///
     /// ```
-    /// use zruntime::mpmc::unbounded;
+    /// use zruntime::sync::mpmc::unbounded;
     ///
     /// let (s, r) = unbounded();
     /// s.try_send(1).unwrap();
@@ -785,7 +785,7 @@ impl<T> Receiver<T> {
     /// ```
     /// use std::num::NonZeroUsize;
     ///
-    /// use zruntime::mpmc::{bounded, unbounded};
+    /// use zruntime::sync::mpmc::{bounded, unbounded};
     ///
     /// let (_s, r) = bounded::<()>(NonZeroUsize::new(5).unwrap());
     /// assert_eq!(r.capacity(), NonZeroUsize::new(5));
@@ -802,7 +802,7 @@ impl<T> Receiver<T> {
     /// # Example
     ///
     /// ```
-    /// use zruntime::mpmc::unbounded;
+    /// use zruntime::sync::mpmc::unbounded;
     ///
     /// let (s1, r) = unbounded::<()>();
     /// let s2 = s1.clone();
@@ -820,7 +820,7 @@ impl<T> Receiver<T> {
     /// # Example
     ///
     /// ```
-    /// use zruntime::mpmc::unbounded;
+    /// use zruntime::sync::mpmc::unbounded;
     ///
     /// let (_s, r1) = unbounded::<()>();
     /// assert_eq!(r1.receiver_count(), 1);
@@ -845,7 +845,7 @@ impl<T> Clone for Receiver<T> {
     /// # Example
     ///
     /// ```
-    /// use zruntime::mpmc::{TryRecvError, unbounded};
+    /// use zruntime::sync::mpmc::{TryRecvError, unbounded};
     ///
     /// let (s, r1) = unbounded();
     /// let r2 = r1.clone();

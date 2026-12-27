@@ -37,7 +37,7 @@ use futures::executor::block_on;
 use ntest::timeout;
 
 use super::{counting_waker, handoff, linger, poll_once, poll_with, ready};
-use crate::{lock::OnceCell, tests::yield_now};
+use crate::{sync::lock::OnceCell, tests::yield_now};
 
 /// A new cell has no value, which `get` reports without waiting; once a value is set, `get` hands
 /// it out.

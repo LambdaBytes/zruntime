@@ -26,7 +26,7 @@ and `AsyncIo`, the async handle of any source the reactor can watch — and is w
 on unix and on WASI and `windows-sys` on Windows, and `futures-core` and `futures-io` everywhere,
 for the `Stream` impl of its interval timer and the `AsyncRead` and `AsyncWrite` impls of
 `AsyncIo`.
-`event` is `Event` and `EventListener`, a notification that tasks wait for, which needs
+`event` is `sync::Event` and `sync::EventListener`, a notification that tasks wait for, which needs
 no runtime and works under any executor. A crate that only notifies builds zruntime with
 `default-features = false, features = ["event"]` and gets none of the runtime (zbus, whatever
 runtime it runs on, adds `broadcast` and `lock` to that); one that only runs tasks leaves `event`
@@ -34,22 +34,23 @@ out. `helper` implies `runtime`, and `tracing`, also a default feature, makes th
 through the `tracing` crate.
 
 A non-default `broadcast` feature, which implies `event` and adds a `futures-core` dependency,
-gives `zruntime::broadcast`: an async multi-producer multi-consumer broadcast channel, moved here
-from async-broadcast. It is built on `Event`, needs no runtime and works under any executor.
+gives `zruntime::sync::broadcast`: an async multi-producer multi-consumer broadcast channel, moved
+here from async-broadcast. It is built on `Event`, needs no runtime and works under any executor.
 
 A non-default `mpmc` feature, which implies `event` and adds a `futures-core` dependency, gives
-`zruntime::mpmc`: an async multi-producer multi-consumer channel, bounded or unbounded, each of
-whose messages one receiver gets. It is built on `Event`, needs no runtime and works under any
+`zruntime::sync::mpmc`: an async multi-producer multi-consumer channel, bounded or unbounded, each
+of whose messages one receiver gets. It is built on `Event`, needs no runtime and works under any
 executor.
 
-A non-default `lock` feature, which implies `event` and adds no dependency, gives `zruntime::lock`:
-an async `Mutex` and `RwLock` whose guards may be held across an await, moved here from zbus. They
-are built on `Event`, need no runtime and work under any executor. Each hands out guards that borrow
-it and, through `lock_arc`, `read_arc` and `write_arc` on an `Arc` of it, guards that hold a clone
-of that `Arc` instead, to be kept in a struct or moved into a spawned task. The module also gives a
-`Semaphore`, a lock that up to a set number of tasks may hold at once, built the same way, with
-`acquire` and `acquire_arc`, a `Barrier` that tasks wait at for each other, and a `OnceCell` that is
-set once, by an initialiser that may await, and that tasks can wait for the value of.
+A non-default `lock` feature, which implies `event` and adds no dependency, gives
+`zruntime::sync::lock`: an async `Mutex` and `RwLock` whose guards may be held across an await,
+moved here from zbus. They are built on `Event`, need no runtime and work under any executor. Each
+hands out guards that borrow it and, through `lock_arc`, `read_arc` and `write_arc` on an `Arc` of
+it, guards that hold a clone of that `Arc` instead, to be kept in a struct or moved into a spawned
+task. The module also gives a `Semaphore`, a lock that up to a set number of tasks may hold at once,
+built the same way, with `acquire` and `acquire_arc`, a `Barrier` that tasks wait at for each other,
+and a `OnceCell` that is set once, by an initialiser that may await, and that tasks can wait for the
+value of.
 
 A non-default `unblock` feature, which adds `futures-io` and `futures-core` dependencies, gives
 `zruntime::unblock`: a piece of blocking work run on a pool of threads kept for it, out of the way
@@ -270,22 +271,14 @@ src/
 ├── lib.rs        # Public API: Runtime, LocalRuntime, SharedRuntime, Registration, Readiness,
 │                 # Interest, AsyncIo, Source, Task, Sleep, Timeout, TimedOut, Interval,
 │                 # MissedTickBehavior, and the free spawn, spawn_local and unconstrained
-│                 # (runtime feature), Event, EventListener (event feature), and the free
-│                 # block_on (helper feature)
+│                 # (runtime feature), the sync module (event feature), and the free block_on
+│                 # (helper feature)
 ├── async_io.rs   # [runtime feature] AsyncIo<T, M>: the async handle of any source the reactor
 │                 # can watch
-├── event.rs      # [event feature] Event/EventListener: a notification tasks wait for, under
-│                 # any executor, with no use of the runtime
 ├── event-only.md # The crate's documentation in a build with `event` but not `runtime`, whose
 │                 # README examples it cannot run
-├── broadcast.rs  # [broadcast feature] The async multi-producer multi-consumer broadcast channel,
-│                 # built on Event, with no use of the runtime
-├── mpmc.rs       # [mpmc feature] The async multi-producer multi-consumer channel, each
-│                 # message to one receiver, built on Event, with no use of the runtime
 ├── fs/           # [fs feature] Async filesystem access, each operation run within the poll of
 │                 # its future, with no use of the runtime
-├── lock/         # [lock feature] Mutex, RwLock, Semaphore, Barrier and OnceCell, built on Event,
-│                 # with no use of the runtime
 ├── log.rs        # [runtime feature] Logging through `tracing`, or nothing without it
 ├── mode.rs       # [runtime feature] The sealed `Mode` trait: what Local/Shared build state from
 ├── net/          # [tcp, udp, unix features] Async sockets, each built on `AsyncIo<T, M>`:
@@ -299,6 +292,13 @@ src/
 │                 # registry of listeners that every runtime shares; unix.rs, the handler, the
 │                 # pipe it wakes the listeners through, and sigaction; windows.rs, the console's
 │                 # handler routine
+├── sync/         # [event feature] What tasks notify each other, share values and pass messages
+│                 # through, with no use of the runtime: event.rs, Event/EventListener, a
+│                 # notification that tasks wait for, under any executor; and, built on Event,
+│                 # broadcast.rs [broadcast feature], the multi-producer multi-consumer broadcast
+│                 # channel; mpmc.rs [mpmc feature], the multi-producer multi-consumer channel,
+│                 # each message to one receiver; and lock/ [lock feature], Mutex, RwLock,
+│                 # Semaphore, Barrier and OnceCell
 ├── runtime.rs    # [runtime feature] Core<M>: scheduler + reactor + driving state of a Runtime<M>
 ├── scheduler.rs  # [runtime feature] Holds spawned tasks and hands them out to be polled
 ├── reactor.rs    # [runtime feature] Watches registered I/O sources and keeps timers, and spins
@@ -339,9 +339,10 @@ that no other test of the file sends or listens for, and only while it listens f
 **Two flavours over a sealed `Mode`**: `Runtime<M: Mode = Local>` is generic over how it shares
 its state. `Local` builds it from `Rc`/`RefCell`/`Cell`, stays on its thread, and runs any
 `'static` future; `Shared` builds it from `Arc`/`Mutex`, is `Send + Sync` by auto traits alone (the
-runtime has no `unsafe impl`: the crate's only ones are the `lock` module's `Send` and `Sync`
-impls), and runs `Send` futures. The sealed trait in `mode.rs` is the single place that names which:
-everything else in `scheduler.rs`, `reactor.rs` and `runtime.rs` is written once, generic over `M`.
+runtime has no `unsafe impl`: the crate's only ones are the `Send` and `Sync` impls of
+`sync::lock`), and runs `Send` futures. The sealed trait in `mode.rs` is the single place that names
+which: everything else in `scheduler.rs`, `reactor.rs` and `runtime.rs` is written once, generic
+over `M`.
 
 **The wake path is the only cross-thread part of a `Local` runtime**: a `Waker` must be
 `Send + Sync` even for a `Local` task, whose future is not, so a task's waker never holds the
@@ -373,9 +374,9 @@ take the seat back, and puts itself down once it finds nothing left to run, watc
 **Parallelism through several runtimes**: a runtime's scheduler and reactor are only ever run by
 one thread at a time, so all of its tasks share one core, and that stays so: several threads
 taking tasks from one runtime's scheduler, as smol's `Executor::run` does, was decided against.
-Work that needs more cores runs on several runtimes, one per thread, spread over them through an
-`mpmc` channel whose receiver each thread holds a clone of. The README's "Running on several
-threads" section and the `mpmc` module's "Spreading work over threads" example document this.
+Work that needs more cores runs on several runtimes, one per thread, spread over them through a
+`sync::mpmc` channel whose receiver each thread holds a clone of. The README's "Running on several
+threads" section and that module's "Spreading work over threads" example document this.
 
 **I/O integration**: `Runtime::register` erases the source into the mode's `SourcePtr` (`Rc<dyn
 AsFd>` / `Arc<dyn AsFd + Send + Sync>` on unix, `AsSocket` on Windows) and returns a
@@ -665,18 +666,19 @@ which such a panic then drops, giving back what it took over.
   fails CI where the summary line doesn't start with one of them, byte for byte.
 - **Changelog**: `CHANGELOG.md` is managed by [release-plz] — do **not** hand-edit it. Write a
   good commit message and release-plz will generate the entry at release time.
-- **Features**: `runtime` and `event` each build without the other. Nothing in `event.rs` may reach
-  into the runtime, and a test of the runtime that uses an `Event` is gated with
-  `#[cfg(feature = "event")]` (`cargo test --no-default-features --features runtime` builds the
-  tests without it). `broadcast`, `mpmc` and `lock` imply `event` and, like it, must not reach into
-  the runtime; nor may `unblock` or `fs`, which need neither (`fs` spends the budget kept by `coop`,
-  which is built without the runtime when only `fs` is on: see "Cooperative budget"). `unblock`
-  builds nothing on WASI, and `fs` builds there. `tcp`, `udp` and `unix` imply `runtime`, and `unix`
-  builds nothing on Windows or WASI. `process` implies `runtime` and `unblock`, and builds nothing
-  on WASI. `signal` implies `runtime`, and builds nothing on WASI. CI builds and tests everything
-  with every feature on, tests `runtime` alone (for what `spawn` does without `helper`), and checks
-  `runtime`, `event`, `broadcast`, `mpmc`, `lock`, `unblock`, `fs`, `tcp`, `udp`, `unix`, `process`
-  and `signal` each alone, on the host and on both WASI targets.
+- **Features**: `runtime` and `event` each build without the other. Nothing in `src/sync/`, which
+  `event`, `broadcast`, `mpmc` and `lock` build, may reach into the runtime, and a test of the
+  runtime that uses an `Event` is gated with `#[cfg(feature = "event")]`
+  (`cargo test --no-default-features --features runtime` builds the tests without it). `broadcast`,
+  `mpmc` and `lock` imply `event`. `unblock` and `fs`, which need neither, must not reach into the
+  runtime either (`fs` spends the budget kept by `coop`, which is built without the runtime when
+  only `fs` is on: see "Cooperative budget"). `unblock` builds nothing on WASI, and `fs` builds
+  there. `tcp`, `udp` and `unix` imply `runtime`, and `unix` builds nothing on Windows or WASI.
+  `process` implies `runtime` and `unblock`, and builds nothing on WASI. `signal` implies `runtime`,
+  and builds nothing on WASI. CI builds and tests everything with every feature on, tests `runtime`
+  alone (for what `spawn` does without `helper`), and checks `runtime`, `event`, `broadcast`,
+  `mpmc`, `lock`, `unblock`, `fs`, `tcp`, `udp`, `unix`, `process` and `signal` each alone, on the
+  host and on both WASI targets.
 - **Testing**: The test suite needs no external services (no D-Bus, no network beyond loopback).
   Tests, doc examples and benchmarks take `block_on`, the combinators and the I/O extension traits
   from the `futures` dev-dependency (no default features; `std` and `executor`), the crate the
@@ -703,10 +705,10 @@ which such a panic then drops, giving back what it took over.
   the next yields, which the scheduler and the `block_on`s set, `poll_io`, `AsyncIo` and the `fs`
   module spend, and `unconstrained` lifts
 - `src/time.rs`: The timers a runtime hands out, each built on a deadline its reactor keeps
-- `src/event.rs`: `Event`/`EventListener`, a queue of listeners in a slab behind one mutex, and an
-  atomic word beside it that lets a notification that would reach nobody skip the mutex
-- `src/lock/`: [lock feature] `Mutex`, `RwLock` and `Semaphore`, the async locks built on `Event`,
-  with guards that borrow the lock and guards that hold an `Arc` of it, and `Barrier` and
+- `src/sync/event.rs`: `Event`/`EventListener`, a queue of listeners in a slab behind one mutex, and
+  an atomic word beside it that lets a notification that would reach nobody skip the mutex
+- `src/sync/lock/`: [lock feature] `Mutex`, `RwLock` and `Semaphore`, the async locks built on
+  `Event`, with guards that borrow the lock and guards that hold an `Arc` of it, and `Barrier` and
   `OnceCell`, built on `Event` too
 - `src/unblock/`: [unblock feature] `unblock`, blocking work on a pool of threads (`pool.rs`), and
   `Unblock`, the async adapter of a blocking I/O handle built on it (`io.rs`)

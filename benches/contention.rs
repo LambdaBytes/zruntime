@@ -54,7 +54,7 @@ use criterion::{
     BenchmarkGroup, Criterion, Throughput, criterion_group, criterion_main, measurement::WallTime,
 };
 use futures::executor::block_on;
-use zruntime::{LocalRuntime, lock::Mutex};
+use zruntime::{LocalRuntime, sync::lock::Mutex};
 
 #[path = "common/channel.rs"]
 mod channel;

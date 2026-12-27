@@ -1,7 +1,6 @@
-//! Tests of the locks of [`crate::lock`]: [`Mutex`] and [`RwLock`]. Those of
-//! [`Semaphore`](crate::lock::Semaphore) are in the `semaphore` module, and those of the module's
-//! [`Barrier`](crate::lock::Barrier) and [`OnceCell`](crate::lock::OnceCell) in the `barrier` and
-//! `once_cell` modules, which share the helpers at the end of this one.
+//! Tests of the locks of [`crate::sync::lock`]: [`Mutex`] and [`RwLock`]. Those of `Semaphore` are
+//! in the `semaphore` module, and those of the module's `Barrier` and `OnceCell` in the `barrier`
+//! and `once_cell` modules, which share the helpers at the end of this one.
 //!
 //! Most of these drive the futures of a lock by hand, polling each with a waker that goes nowhere,
 //! so that every test says exactly who a release lets in and who still waits. The mutex comes
@@ -48,7 +47,7 @@ use std::{
 use futures::executor::block_on;
 use ntest::timeout;
 
-use crate::lock::{Mutex, MutexGuard, PATIENCE, RwLock, RwLockWriteGuard};
+use crate::sync::lock::{Mutex, MutexGuard, PATIENCE, RwLock, RwLockWriteGuard};
 
 mod barrier;
 mod once_cell;

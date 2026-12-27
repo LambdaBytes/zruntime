@@ -15,7 +15,7 @@ use std::{
 };
 
 use super::WaitStart;
-use crate::Event;
+use crate::sync::Event;
 
 /// A mutual-exclusion lock whose `lock` future waits without blocking the thread.
 ///
@@ -25,14 +25,14 @@ use crate::Event;
 ///
 /// The mutex needs no runtime and works under any executor. Like [`std::sync::Mutex`], it is `Send`
 /// and `Sync` when `T` is `Send`. A panic while a guard is held does not poison it (see
-/// [no poisoning](crate::lock#no-poisoning)), and waiting tasks are not served in arrival order
-/// (see [fairness](crate::lock#fairness)).
+/// [no poisoning](super#no-poisoning)), and waiting tasks are not served in arrival order
+/// (see [fairness](super#fairness)).
 ///
 /// # Example
 ///
 /// ```
 /// use futures::executor::block_on;
-/// use zruntime::lock::Mutex;
+/// use zruntime::sync::lock::Mutex;
 ///
 /// let mutex = Mutex::new(Vec::new());
 ///
@@ -87,7 +87,7 @@ impl<T> Mutex<T> {
     ///
     /// ```
     /// use futures::executor::block_on;
-    /// use zruntime::lock::Mutex;
+    /// use zruntime::sync::lock::Mutex;
     ///
     /// static COUNT: Mutex<u32> = Mutex::new(0);
     ///
@@ -108,7 +108,7 @@ impl<T> Mutex<T> {
     /// # Example
     ///
     /// ```
-    /// use zruntime::lock::Mutex;
+    /// use zruntime::sync::lock::Mutex;
     ///
     /// let mutex = Mutex::new(String::from("kept"));
     ///
@@ -127,7 +127,7 @@ where
     ///
     /// The returned guard releases the lock when it is dropped. A free lock is taken at once, even
     /// if other tasks are waiting for it, unless a waiting task is holding newcomers back. See
-    /// [fairness](crate::lock#fairness).
+    /// [fairness](super#fairness).
     ///
     /// # Cancel safety
     ///
@@ -143,7 +143,7 @@ where
     /// use std::{sync::Arc, thread};
     ///
     /// use futures::executor::block_on;
-    /// use zruntime::lock::Mutex;
+    /// use zruntime::sync::lock::Mutex;
     ///
     /// let mutex = Arc::new(Mutex::new(0));
     /// let mut guard = block_on(mutex.lock());
@@ -165,12 +165,12 @@ where
     ///
     /// Returns `None` if the mutex is held, or if a waiting task is holding newcomers back. Other
     /// waiting tasks do not count: a free lock is taken ahead of them. See
-    /// [fairness](crate::lock#fairness).
+    /// [fairness](super#fairness).
     ///
     /// # Example
     ///
     /// ```
-    /// use zruntime::lock::Mutex;
+    /// use zruntime::sync::lock::Mutex;
     ///
     /// let mutex = Mutex::new(1);
     ///
@@ -201,7 +201,7 @@ where
     /// use std::{sync::Arc, thread};
     ///
     /// use futures::executor::block_on;
-    /// use zruntime::lock::Mutex;
+    /// use zruntime::sync::lock::Mutex;
     ///
     /// let mutex = Arc::new(Mutex::new(0));
     /// let mut guard = block_on(mutex.lock_arc());
@@ -226,7 +226,7 @@ where
     /// ```
     /// use std::sync::Arc;
     ///
-    /// use zruntime::lock::Mutex;
+    /// use zruntime::sync::lock::Mutex;
     ///
     /// let mutex = Arc::new(Mutex::new(1));
     ///
@@ -247,7 +247,7 @@ where
     /// # Example
     ///
     /// ```
-    /// use zruntime::lock::Mutex;
+    /// use zruntime::sync::lock::Mutex;
     ///
     /// let mut mutex = Mutex::new(1);
     /// *mutex.get_mut() += 1;
@@ -446,7 +446,7 @@ where
 /// use std::sync::Arc;
 ///
 /// use futures::executor::block_on;
-/// use zruntime::lock::{Mutex, MutexGuardArc};
+/// use zruntime::sync::lock::{Mutex, MutexGuardArc};
 ///
 /// /// A log that nothing else may write to while it is open.
 /// struct OpenLog {

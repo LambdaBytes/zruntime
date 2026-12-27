@@ -1,7 +1,7 @@
 # zruntime
 
 This build of zruntime has no runtime. It has [`Event`], a notification that tasks can wait for,
-and works under any executor.
+in the [`sync`] module, and works under any executor.
 
 Call [`Event::listen`] to get an [`EventListener`], then await the listener. Code that changes what
 a task waits for, for example by releasing a lock or filling a queue, calls [`Event::notify`]. That
@@ -12,15 +12,16 @@ can be notified from any thread.
 
 * `runtime` (default, off in this build): `Runtime`, `LocalRuntime`, `SharedRuntime`, tasks,
   timers, `AsyncIo` and `Registration`.
-* `event` (default, on in this build): [`Event`] and [`EventListener`].
+* `event` (default, on in this build): [`Event`] and [`EventListener`] in the [`sync`] module.
 * `tracing` (default): log through the `tracing` crate. Without the runtime, there is nothing to
   log.
 * `helper`: per-thread runtimes, and a helper thread that keeps their work running between
   `block_on` calls. Implies `runtime`.
-* `lock`: the `lock` module, with an async `Mutex`, `RwLock`, `Semaphore`, `Barrier` and
+* `lock`: the `sync::lock` module, with an async `Mutex`, `RwLock`, `Semaphore`, `Barrier` and
   `OnceCell`. Implies `event`.
-* `mpmc`: the `mpmc` module, a channel that gives each message to one receiver. Implies `event`.
-* `broadcast`: the `broadcast` module, a channel that gives each message to every receiver.
+* `mpmc`: the `sync::mpmc` module, a channel that gives each message to one receiver. Implies
+  `event`.
+* `broadcast`: the `sync::broadcast` module, a channel that gives each message to every receiver.
   Implies `event`.
 * `unblock`: `unblock`, which runs blocking work on a pool of threads, and `Unblock`, which makes a
   blocking I/O handle async that way.
@@ -35,3 +36,8 @@ can be notified from any thread.
 runtime, turn off the default features and enable only what you use, such as
 `features = ["lock"]`. [The documentation on docs.rs](https://docs.rs/zruntime) is built with every
 feature on, and covers the runtime as well.
+
+[`Event`]: sync::Event
+[`Event::listen`]: sync::Event::listen
+[`Event::notify`]: sync::Event::notify
+[`EventListener`]: sync::EventListener

@@ -186,7 +186,7 @@ use std::{
 /// };
 ///
 /// use futures::executor::block_on;
-/// use zruntime::Event;
+/// use zruntime::sync::Event;
 ///
 /// /// A flag that is raised once, and the event that announces it.
 /// struct Flag {
@@ -268,7 +268,7 @@ impl Event {
     ///     task::{Context, Waker},
     /// };
     ///
-    /// use zruntime::Event;
+    /// use zruntime::sync::Event;
     ///
     /// let event = Event::new();
     /// let mut first = event.listen();
@@ -311,7 +311,7 @@ impl Event {
     ///     task::{Context, Waker},
     /// };
     ///
-    /// use zruntime::Event;
+    /// use zruntime::sync::Event;
     ///
     /// let event = Event::new();
     /// let mut first = event.listen();

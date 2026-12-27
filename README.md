@@ -55,7 +55,8 @@ What needs no runtime, and works under any executor:
 
 * **Blocking work**: [`unblock()`] and [`Unblock`].
 * **Files**: the [`fs`] module.
-* **Events, locks and channels**: [`Event`], the [`lock`] module, [`mpmc`] and [`broadcast`].
+* **Events, locks and channels**: [`Event`], [`lock`], [`mpmc`] and [`broadcast`] in the [`sync`]
+  module.
 
 The runtime and [`Event`] are on by default. The rest is behind [cargo features](#cargo-features).
 
@@ -294,8 +295,8 @@ before once the last one is dropped. The [`signal`] module documentation has the
 
 ## Events, locks and channels
 
-These work under any executor, not only zruntime's. Tasks on different runtimes and threads can
-share them.
+These are in the [`sync`] module. They work under any executor, not only zruntime's. Tasks on
+different runtimes and threads can share them.
 
 * [`Event`] is a notification that tasks can wait for. A task gets an [`EventListener`] from the
   event and awaits it. Code that changes what the task waits for, for example by releasing a lock,
@@ -429,12 +430,12 @@ To race a future against a timer, use [`Runtime::timeout`].
 
 * `runtime` (default): [`Runtime`], [`LocalRuntime`], [`SharedRuntime`], tasks, timers,
   [`AsyncIo`] and [`Registration`].
-* `event` (default): [`Event`] and [`EventListener`].
+* `event` (default): [`Event`] and [`EventListener`] in the [`sync`] module.
 * `tracing` (default): log through [`tracing`]. Without it, the runtime logs nothing.
 * `helper`: [per-thread runtimes](#per-thread-runtimes). Implies `runtime`.
-* `lock`: the [`lock`] module. Implies `event`.
-* `mpmc`: the [`mpmc`] module. Implies `event`.
-* `broadcast`: the [`broadcast`] module. Implies `event`.
+* `lock`: [`lock`] in the [`sync`] module. Implies `event`.
+* `mpmc`: [`mpmc`] in the [`sync`] module. Implies `event`.
+* `broadcast`: [`broadcast`] in the [`sync`] module. Implies `event`.
 * `unblock`: [`unblock()`] and [`Unblock`], except on WASI.
 * `fs`: the [`fs`] module.
 * `tcp`: `TcpListener` and `TcpStream` in the [`net`] module. Implies `runtime`.
@@ -509,13 +510,14 @@ default. It was split into a separate project so non-zbus users can use it too.
     https://docs.rs/zruntime/latest/zruntime/struct.AsyncIo.html#method.read_with
 [`AsyncIo::write_with`]:
     https://docs.rs/zruntime/latest/zruntime/struct.AsyncIo.html#method.write_with
-[`Event`]: https://docs.rs/zruntime/latest/zruntime/struct.Event.html
-[`EventListener`]: https://docs.rs/zruntime/latest/zruntime/struct.EventListener.html
-[`broadcast`]: https://docs.rs/zruntime/latest/zruntime/broadcast/index.html
-[`mpmc`]: https://docs.rs/zruntime/latest/zruntime/mpmc/index.html
+[`sync`]: https://docs.rs/zruntime/latest/zruntime/sync/index.html
+[`Event`]: https://docs.rs/zruntime/latest/zruntime/sync/struct.Event.html
+[`EventListener`]: https://docs.rs/zruntime/latest/zruntime/sync/struct.EventListener.html
+[`broadcast`]: https://docs.rs/zruntime/latest/zruntime/sync/broadcast/index.html
+[`mpmc`]: https://docs.rs/zruntime/latest/zruntime/sync/mpmc/index.html
 [the module's example]:
-    https://docs.rs/zruntime/latest/zruntime/mpmc/index.html#spreading-work-over-threads
-[`lock`]: https://docs.rs/zruntime/latest/zruntime/lock/index.html
+    https://docs.rs/zruntime/latest/zruntime/sync/mpmc/index.html#spreading-work-over-threads
+[`lock`]: https://docs.rs/zruntime/latest/zruntime/sync/lock/index.html
 [`unblock()`]: https://docs.rs/zruntime/latest/zruntime/fn.unblock.html
 [`Unblock`]: https://docs.rs/zruntime/latest/zruntime/struct.Unblock.html
 [`fs`]: https://docs.rs/zruntime/latest/zruntime/fs/index.html
