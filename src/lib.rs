@@ -22,6 +22,8 @@ mod async_io;
 mod coop;
 #[cfg(feature = "helper")]
 mod driver;
+#[cfg(feature = "event")]
+mod event;
 #[cfg(feature = "fs")]
 pub mod fs;
 #[cfg(feature = "runtime")]
