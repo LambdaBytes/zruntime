@@ -18,6 +18,8 @@
 
 #[cfg(feature = "runtime")]
 mod async_io;
+#[cfg(feature = "broadcast")]
+mod broadcast;
 #[cfg(any(feature = "runtime", feature = "fs"))]
 mod coop;
 #[cfg(feature = "helper")]

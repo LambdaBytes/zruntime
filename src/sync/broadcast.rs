@@ -86,10 +86,7 @@
 //! [tom]: https://docs.rs/tokio/latest/tokio/sync/broadcast/index.html#lagging
 
 use std::{
-    collections::VecDeque,
-    error, fmt,
     future::Future,
-    mem,
     num::NonZeroUsize,
     pin::Pin,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
@@ -98,7 +95,11 @@ use std::{
 
 use futures_core::{ready, stream::Stream};
 
-use crate::sync::{Event, EventListener};
+pub use crate::broadcast::{RecvError, SendError, TryRecvError, TrySendError};
+use crate::{
+    broadcast::state::{Notify, State},
+    sync::{Event, EventListener},
+};
 
 /// Creates a broadcast channel that holds at most `cap` messages.
 ///
@@ -125,17 +126,7 @@ use crate::sync::{Event, EventListener};
 /// ```
 pub fn channel<T>(cap: NonZeroUsize) -> (Sender<T>, Receiver<T>) {
     let channel = Arc::new(Channel {
-        inner: Mutex::new(Inner {
-            queue: VecDeque::with_capacity(cap.get()),
-            capacity: cap,
-            overflow: false,
-            await_active: true,
-            receiver_count: 1,
-            inactive_receiver_count: 0,
-            sender_count: 1,
-            head_pos: 0,
-            is_closed: false,
-        }),
+        state: Mutex::new(State::new(cap)),
         send_ops: Event::new(),
         recv_ops: Event::new(),
     });
@@ -174,7 +165,7 @@ impl<T> Sender<T> {
     /// assert_eq!(s.capacity().get(), 5);
     /// ```
     pub fn capacity(&self) -> NonZeroUsize {
-        lock(&self.channel.inner).capacity
+        lock(&self.channel.state).capacity()
     }
 
     /// Sets the capacity of the channel.
@@ -224,7 +215,7 @@ impl<T> Sender<T> {
     /// assert!(!s.overflow());
     /// ```
     pub fn overflow(&self) -> bool {
-        lock(&self.channel.inner).overflow
+        lock(&self.channel.state).overflow()
     }
 
     /// Turns overflow mode on or off. It is off by default.
@@ -272,7 +263,7 @@ impl<T> Sender<T> {
     /// assert!(s.await_active());
     /// ```
     pub fn await_active(&self) -> bool {
-        lock(&self.channel.inner).await_active
+        lock(&self.channel.state).await_active()
     }
 
     /// Sets whether [`Sender::broadcast`] waits when there are no active receivers. The default is
@@ -344,7 +335,7 @@ impl<T> Sender<T> {
     /// # });
     /// ```
     pub fn is_closed(&self) -> bool {
-        lock(&self.channel.inner).is_closed
+        lock(&self.channel.state).is_closed()
     }
 
     /// Whether the channel is empty.
@@ -364,7 +355,7 @@ impl<T> Sender<T> {
     /// # });
     /// ```
     pub fn is_empty(&self) -> bool {
-        lock(&self.channel.inner).queue.is_empty()
+        lock(&self.channel.state).is_empty()
     }
 
     /// Whether the channel is full.
@@ -384,9 +375,7 @@ impl<T> Sender<T> {
     /// # });
     /// ```
     pub fn is_full(&self) -> bool {
-        let inner = lock(&self.channel.inner);
-
-        inner.queue.len() == inner.capacity.get()
+        lock(&self.channel.state).is_full()
     }
 
     /// The number of messages in the channel.
@@ -407,7 +396,7 @@ impl<T> Sender<T> {
     /// # });
     /// ```
     pub fn len(&self) -> usize {
-        lock(&self.channel.inner).queue.len()
+        lock(&self.channel.state).len()
     }
 
     /// The number of active receivers.
@@ -430,7 +419,7 @@ impl<T> Sender<T> {
     /// assert_eq!(r.inactive_receiver_count(), 1);
     /// ```
     pub fn receiver_count(&self) -> usize {
-        lock(&self.channel.inner).receiver_count
+        lock(&self.channel.state).receiver_count()
     }
 
     /// The number of inactive receivers for the channel.
@@ -451,7 +440,7 @@ impl<T> Sender<T> {
     /// assert_eq!(r.inactive_receiver_count(), 1);
     /// ```
     pub fn inactive_receiver_count(&self) -> usize {
-        lock(&self.channel.inner).inactive_receiver_count
+        lock(&self.channel.state).inactive_receiver_count()
     }
 
     /// The number of senders for the channel.
@@ -471,7 +460,7 @@ impl<T> Sender<T> {
     /// # });
     /// ```
     pub fn sender_count(&self) -> usize {
-        lock(&self.channel.inner).sender_count
+        lock(&self.channel.state).sender_count()
     }
 
     /// Creates a new [`Receiver`] for this channel.
@@ -580,56 +569,25 @@ impl<T: Clone> Sender<T> {
     /// assert_eq!(s.try_broadcast(3), Err(TrySendError::Closed(3)));
     /// ```
     pub fn try_broadcast(&self, msg: T) -> Result<Option<T>, TrySendError<T>> {
-        let mut ret = None;
-        let mut inner = lock(&self.channel.inner);
+        let removed = lock(&self.channel.state).send(msg)?;
 
-        if inner.is_closed {
-            return Err(TrySendError::Closed(msg));
-        } else if inner.receiver_count == 0 {
-            assert!(inner.inactive_receiver_count != 0);
-
-            return Err(TrySendError::Inactive(msg));
-        } else if inner.queue.len() == inner.capacity.get() {
-            if inner.overflow {
-                // Make room by popping a message.
-                ret = inner.queue.pop_front().map(|(m, _)| m);
-            } else {
-                return Err(TrySendError::Full(msg));
-            }
-        }
-        let receiver_count = inner.receiver_count;
-        inner.queue.push_back((msg, receiver_count));
-        if ret.is_some() {
-            inner.head_pos += 1;
-        }
-        drop(inner);
-
-        // Notify all awaiting receive operations.
         self.channel.recv_ops.notify_unfenced(usize::MAX);
 
-        Ok(ret)
+        Ok(removed)
     }
 }
 
 impl<T> Drop for Sender<T> {
     fn drop(&mut self) {
-        let closed = {
-            let mut inner = lock(&self.channel.inner);
+        let notify = lock(&self.channel.state).remove_sender();
 
-            inner.sender_count -= 1;
-
-            inner.sender_count == 0 && inner.close()
-        };
-
-        if closed {
-            self.channel.notify_closed();
-        }
+        self.channel.notify(notify);
     }
 }
 
 impl<T> Clone for Sender<T> {
     fn clone(&self) -> Self {
-        lock(&self.channel.inner).sender_count += 1;
+        lock(&self.channel.state).add_sender();
 
         Sender {
             channel: self.channel.clone(),
@@ -669,7 +627,7 @@ impl<T> Receiver<T> {
     /// assert_eq!(r.capacity().get(), 5);
     /// ```
     pub fn capacity(&self) -> NonZeroUsize {
-        lock(&self.channel.inner).capacity
+        lock(&self.channel.state).capacity()
     }
 
     /// Sets the capacity of the channel.
@@ -719,7 +677,7 @@ impl<T> Receiver<T> {
     /// assert!(!r.overflow());
     /// ```
     pub fn overflow(&self) -> bool {
-        lock(&self.channel.inner).overflow
+        lock(&self.channel.state).overflow()
     }
 
     /// Turns overflow mode on or off. It is off by default.
@@ -767,7 +725,7 @@ impl<T> Receiver<T> {
     /// assert!(r.await_active());
     /// ```
     pub fn await_active(&self) -> bool {
-        lock(&self.channel.inner).await_active
+        lock(&self.channel.state).await_active()
     }
 
     /// Sets whether [`Sender::broadcast`] waits when there are no active receivers. The default is
@@ -839,7 +797,7 @@ impl<T> Receiver<T> {
     /// # });
     /// ```
     pub fn is_closed(&self) -> bool {
-        lock(&self.channel.inner).is_closed
+        lock(&self.channel.state).is_closed()
     }
 
     /// Whether the channel is empty.
@@ -859,7 +817,7 @@ impl<T> Receiver<T> {
     /// # });
     /// ```
     pub fn is_empty(&self) -> bool {
-        lock(&self.channel.inner).queue.is_empty()
+        lock(&self.channel.state).is_empty()
     }
 
     /// Whether the channel is full.
@@ -879,9 +837,7 @@ impl<T> Receiver<T> {
     /// # });
     /// ```
     pub fn is_full(&self) -> bool {
-        let inner = lock(&self.channel.inner);
-
-        inner.queue.len() == inner.capacity.get()
+        lock(&self.channel.state).is_full()
     }
 
     /// The number of messages in the channel.
@@ -902,7 +858,7 @@ impl<T> Receiver<T> {
     /// # });
     /// ```
     pub fn len(&self) -> usize {
-        lock(&self.channel.inner).queue.len()
+        lock(&self.channel.state).len()
     }
 
     /// The number of active receivers.
@@ -925,7 +881,7 @@ impl<T> Receiver<T> {
     /// assert_eq!(r.inactive_receiver_count(), 1);
     /// ```
     pub fn receiver_count(&self) -> usize {
-        lock(&self.channel.inner).receiver_count
+        lock(&self.channel.state).receiver_count()
     }
 
     /// The number of inactive receivers for the channel.
@@ -946,7 +902,7 @@ impl<T> Receiver<T> {
     /// assert_eq!(r.inactive_receiver_count(), 1);
     /// ```
     pub fn inactive_receiver_count(&self) -> usize {
-        lock(&self.channel.inner).inactive_receiver_count
+        lock(&self.channel.state).inactive_receiver_count()
     }
 
     /// The number of senders for the channel.
@@ -966,7 +922,7 @@ impl<T> Receiver<T> {
     /// # });
     /// ```
     pub fn sender_count(&self) -> usize {
-        lock(&self.channel.inner).sender_count
+        lock(&self.channel.state).sender_count()
     }
 
     /// Converts this receiver into an [`InactiveReceiver`].
@@ -997,7 +953,7 @@ impl<T> Receiver<T> {
     /// ```
     pub fn deactivate(self) -> InactiveReceiver<T> {
         // Drop::drop impl of Receiver will take care of `receiver_count`.
-        lock(&self.channel.inner).inactive_receiver_count += 1;
+        lock(&self.channel.state).add_inactive_receiver();
 
         InactiveReceiver {
             channel: self.channel.clone(),
@@ -1091,23 +1047,11 @@ impl<T: Clone> Receiver<T> {
     /// # });
     /// ```
     pub fn try_recv(&mut self) -> Result<T, TryRecvError> {
-        let mut inner = lock(&self.channel.inner);
-        let overflow = inner.overflow;
-        let received = inner.try_recv_at(&mut self.pos);
-        // A message that came out by value was popped off the front of the queue, which made room.
-        let popped = matches!(received, Ok(Ok(_)));
-        // The only user code that runs under the lock: the clone of a message that other receivers
-        // have yet to get.
-        let received = received.map(|cow| cow.unwrap_or_else(T::clone));
-        drop(inner);
+        let (msg, notify) = lock(&self.channel.state).recv(&mut self.pos)?;
 
-        if popped && !overflow {
-            // Notify 1 awaiting sender that there is now room. If there is still room in the
-            // queue, the notified operation will notify another awaiting sender.
-            self.channel.send_ops.notify_unfenced(1);
-        }
+        self.channel.notify(notify);
 
-        received
+        Ok(msg)
     }
 
     /// Creates a new [`Sender`] for this channel.
@@ -1137,7 +1081,7 @@ impl<T: Clone> Receiver<T> {
     /// # });
     /// ```
     pub fn new_sender(&self) -> Sender<T> {
-        lock(&self.channel.inner).sender_count += 1;
+        lock(&self.channel.state).add_sender();
 
         Sender {
             channel: self.channel.clone(),
@@ -1269,53 +1213,12 @@ impl<T: Clone> Receiver<T> {
 
 impl<T> Drop for Receiver<T> {
     fn drop(&mut self) {
-        // The messages this receiver was the last to leave, which are dropped once the lock is let
-        // go of: a message's `Drop` is somebody else's code, and may come back to the channel.
-        let mut last = Vec::new();
+        // The messages that this receiver was the last to want are dropped after the notification,
+        // so that a message whose `Drop` panics cannot keep a sender from being woken. A panic in
+        // a waker drops them as it unwinds.
+        let (notify, _last) = lock(&self.channel.state).remove_receiver(self.pos);
 
-        // What the senders and receivers waiting are to be told, decided under the lock and told
-        // once it is let go of.
-        let (closed, senders_fail, room) = {
-            let mut inner = lock(&self.channel.inner);
-
-            // Remove ourself from each item's counter.
-            loop {
-                match inner.try_recv_at(&mut self.pos) {
-                    Ok(Ok(msg)) => last.push(msg),
-                    Ok(Err(_)) | Err(TryRecvError::Overflowed(_)) => continue,
-                    Err(TryRecvError::Closed | TryRecvError::Empty) => break,
-                }
-            }
-
-            inner.receiver_count -= 1;
-
-            let closed = inner.close_channel();
-
-            (
-                closed,
-                // Only inactive receivers are left, and a sender is not to wait for an active one:
-                // one that waits for room would wait for good.
-                !inner.is_closed && inner.receiver_count == 0 && !inner.await_active,
-                // A message was popped, which made room.
-                !last.is_empty() && !inner.overflow,
-            )
-        };
-
-        if closed {
-            self.channel.notify_closed();
-        } else if senders_fail {
-            // Every waiting sender is to find out, and each one that does not send passes nothing
-            // on.
-            self.channel.send_ops.notify_unfenced(usize::MAX);
-        } else if room {
-            // Notify 1 awaiting sender that there is now room. If there is still room in the
-            // queue, the notified operation will notify another awaiting sender.
-            self.channel.send_ops.notify_unfenced(1);
-        }
-
-        // Dropped after the notification, so that a message whose `Drop` panics cannot keep a
-        // sender from being woken. A panic in a waker drops them as it unwinds.
-        drop(last);
+        self.channel.notify(notify);
     }
 }
 
@@ -1343,13 +1246,8 @@ impl<T> Clone for Receiver<T> {
     /// # });
     /// ```
     fn clone(&self) -> Self {
-        let mut inner = lock(&self.channel.inner);
-        inner.receiver_count += 1;
-        // Increment the waiter count on all items not yet received by this object.
-        let n = self.pos.saturating_sub(inner.head_pos) as usize;
-        for (_elt, waiters) in inner.queue.iter_mut().skip(n) {
-            *waiters += 1;
-        }
+        lock(&self.channel.state).add_receiver_at(self.pos);
+
         Receiver {
             channel: self.channel.clone(),
             pos: self.pos,
@@ -1376,12 +1274,10 @@ impl<T: Clone> Stream for Receiver<T> {
 
 impl<T: Clone> futures_core::stream::FusedStream for Receiver<T> {
     fn is_terminated(&self) -> bool {
-        let inner = lock(&self.channel.inner);
-
         // Whether nothing is left for this receiver, and not for all of them: `poll_next` ends the
         // stream as soon as this receiver has taken its last message, while the others may still
         // hold theirs. Messages it missed are skipped, as `poll_next` does.
-        inner.is_closed && self.pos.max(inner.head_pos) == inner.head_pos + inner.queue.len() as u64
+        lock(&self.channel.state).is_drained_at(self.pos)
     }
 }
 
@@ -1444,7 +1340,7 @@ impl<T> InactiveReceiver<T> {
     ///
     /// See [`Receiver::capacity`] for examples.
     pub fn capacity(&self) -> NonZeroUsize {
-        lock(&self.channel.inner).capacity
+        lock(&self.channel.state).capacity()
     }
 
     /// Sets the capacity of the channel.
@@ -1462,7 +1358,7 @@ impl<T> InactiveReceiver<T> {
     ///
     /// See [`Receiver::overflow`] for examples.
     pub fn overflow(&self) -> bool {
-        lock(&self.channel.inner).overflow
+        lock(&self.channel.state).overflow()
     }
 
     /// Turns overflow mode on or off. It is off by default.
@@ -1493,7 +1389,7 @@ impl<T> InactiveReceiver<T> {
     /// assert!(r.await_active());
     /// ```
     pub fn await_active(&self) -> bool {
-        lock(&self.channel.inner).await_active
+        lock(&self.channel.state).await_active()
     }
 
     /// Sets whether [`Sender::broadcast`] waits when there are no active receivers. The default is
@@ -1537,30 +1433,28 @@ impl<T> InactiveReceiver<T> {
     ///
     /// See [`Receiver::is_closed`] for examples.
     pub fn is_closed(&self) -> bool {
-        lock(&self.channel.inner).is_closed
+        lock(&self.channel.state).is_closed()
     }
 
     /// Whether the channel is empty.
     ///
     /// See [`Receiver::is_empty`] for examples.
     pub fn is_empty(&self) -> bool {
-        lock(&self.channel.inner).queue.is_empty()
+        lock(&self.channel.state).is_empty()
     }
 
     /// Whether the channel is full.
     ///
     /// See [`Receiver::is_full`] for examples.
     pub fn is_full(&self) -> bool {
-        let inner = lock(&self.channel.inner);
-
-        inner.queue.len() == inner.capacity.get()
+        lock(&self.channel.state).is_full()
     }
 
     /// The number of messages in the channel.
     ///
     /// See [`Receiver::len`] for examples.
     pub fn len(&self) -> usize {
-        lock(&self.channel.inner).queue.len()
+        lock(&self.channel.state).len()
     }
 
     /// The number of active receivers.
@@ -1584,7 +1478,7 @@ impl<T> InactiveReceiver<T> {
     /// assert_eq!(r.inactive_receiver_count(), 1);
     /// ```
     pub fn receiver_count(&self) -> usize {
-        lock(&self.channel.inner).receiver_count
+        lock(&self.channel.state).receiver_count()
     }
 
     /// The number of inactive receivers for the channel.
@@ -1605,20 +1499,20 @@ impl<T> InactiveReceiver<T> {
     /// assert_eq!(r.inactive_receiver_count(), 1);
     /// ```
     pub fn inactive_receiver_count(&self) -> usize {
-        lock(&self.channel.inner).inactive_receiver_count
+        lock(&self.channel.state).inactive_receiver_count()
     }
 
     /// The number of senders for the channel.
     ///
     /// See [`Receiver::sender_count`] for examples.
     pub fn sender_count(&self) -> usize {
-        lock(&self.channel.inner).sender_count
+        lock(&self.channel.state).sender_count()
     }
 }
 
 impl<T> Clone for InactiveReceiver<T> {
     fn clone(&self) -> Self {
-        lock(&self.channel.inner).inactive_receiver_count += 1;
+        lock(&self.channel.state).add_inactive_receiver();
 
         InactiveReceiver {
             channel: self.channel.clone(),
@@ -1628,17 +1522,9 @@ impl<T> Clone for InactiveReceiver<T> {
 
 impl<T> Drop for InactiveReceiver<T> {
     fn drop(&mut self) {
-        let closed = {
-            let mut inner = lock(&self.channel.inner);
+        let notify = lock(&self.channel.state).remove_inactive_receiver();
 
-            inner.inactive_receiver_count -= 1;
-
-            inner.close_channel()
-        };
-
-        if closed {
-            self.channel.notify_closed();
-        }
+        self.channel.notify(notify);
     }
 }
 
@@ -1672,13 +1558,7 @@ impl<T: Clone> Future for Send<'_, T> {
                     // swallow the one below.
                     this.listener = None;
 
-                    let room = {
-                        let inner = lock(&channel.inner);
-
-                        inner.queue.len() < inner.capacity.get()
-                    };
-
-                    if room {
+                    if !this.sender.is_full() {
                         // Not full still, so notify the next awaiting sender.
                         channel.send_ops.notify_unfenced(1);
                     }
@@ -1692,9 +1572,7 @@ impl<T: Clone> Future for Send<'_, T> {
                     return Poll::Ready(Err(SendError(msg)));
                 }
                 Err(TrySendError::Full(m)) => this.msg = Some(m),
-                Err(TrySendError::Inactive(m)) if lock(&channel.inner).await_active => {
-                    this.msg = Some(m)
-                }
+                Err(TrySendError::Inactive(m)) if this.sender.await_active() => this.msg = Some(m),
                 Err(TrySendError::Inactive(m)) => {
                     // Let go of a listener that may be notified, as on success: nothing may be
                     // there to wake the next waiting sender otherwise.
@@ -1761,200 +1639,14 @@ impl<T: Clone> Future for Recv<'_, T> {
     }
 }
 
-/// The error returned by [`Sender::broadcast`]. It holds the message that was not sent.
-///
-/// It means that the channel is closed, or that there are no active receivers and
-/// [`Sender::set_await_active`] turned off waiting for one.
-#[derive(PartialEq, Eq, Clone, Copy)]
-pub struct SendError<T>(pub T);
-
-impl<T> SendError<T> {
-    /// Returns the message that was not sent.
-    pub fn into_inner(self) -> T {
-        self.0
-    }
-}
-
-impl<T> error::Error for SendError<T> {}
-
-impl<T> fmt::Debug for SendError<T> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "SendError(..)")
-    }
-}
-
-impl<T> fmt::Display for SendError<T> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "sending into a closed channel")
-    }
-}
-
-/// The error returned by [`Sender::try_broadcast`]. Each variant holds the message that was not
-/// sent.
-#[derive(PartialEq, Eq, Clone, Copy)]
-pub enum TrySendError<T> {
-    /// The channel is full and overflow mode is off.
-    Full(T),
-
-    /// The channel is closed.
-    Closed(T),
-
-    /// There are no active receivers, only inactive ones.
-    Inactive(T),
-}
-
-impl<T> TrySendError<T> {
-    /// Returns the message that was not sent.
-    pub fn into_inner(self) -> T {
-        match self {
-            TrySendError::Full(t) => t,
-            TrySendError::Closed(t) => t,
-            TrySendError::Inactive(t) => t,
-        }
-    }
-
-    /// Whether the error is [`TrySendError::Full`].
-    pub fn is_full(&self) -> bool {
-        match self {
-            TrySendError::Full(_) => true,
-            TrySendError::Closed(_) | TrySendError::Inactive(_) => false,
-        }
-    }
-
-    /// Whether the error is [`TrySendError::Closed`].
-    pub fn is_closed(&self) -> bool {
-        match self {
-            TrySendError::Full(_) | TrySendError::Inactive(_) => false,
-            TrySendError::Closed(_) => true,
-        }
-    }
-
-    /// Whether the error is [`TrySendError::Inactive`]: there are no active receivers.
-    pub fn is_disconnected(&self) -> bool {
-        match self {
-            TrySendError::Full(_) | TrySendError::Closed(_) => false,
-            TrySendError::Inactive(_) => true,
-        }
-    }
-}
-
-impl<T> error::Error for TrySendError<T> {}
-
-impl<T> fmt::Debug for TrySendError<T> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            TrySendError::Full(..) => write!(f, "Full(..)"),
-            TrySendError::Closed(..) => write!(f, "Closed(..)"),
-            TrySendError::Inactive(..) => write!(f, "Inactive(..)"),
-        }
-    }
-}
-
-impl<T> fmt::Display for TrySendError<T> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            TrySendError::Full(..) => write!(f, "sending into a full channel"),
-            TrySendError::Closed(..) => write!(f, "sending into a closed channel"),
-            TrySendError::Inactive(..) => write!(f, "sending into the void (no active receivers)"),
-        }
-    }
-}
-
-/// The error returned by [`Receiver::recv`].
-#[derive(PartialEq, Eq, Clone, Copy, Debug)]
-pub enum RecvError {
-    /// Messages were dropped from the channel before this receiver got to them, in overflow mode or
-    /// after a capacity reduction.
-    ///
-    /// Holds the number of messages missed. The receiver continues from the oldest message still in
-    /// the channel.
-    Overflowed(u64),
-
-    /// The channel is closed and has no messages left for this receiver.
-    Closed,
-}
-
-impl error::Error for RecvError {}
-
-impl fmt::Display for RecvError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Overflowed(n) => write!(f, "receiving skipped {} messages", n),
-            Self::Closed => write!(f, "receiving from an empty and closed channel"),
-        }
-    }
-}
-
-/// The error returned by [`Receiver::try_recv`].
-#[derive(PartialEq, Eq, Clone, Copy, Debug)]
-pub enum TryRecvError {
-    /// Messages were dropped from the channel before this receiver got to them, in overflow mode or
-    /// after a capacity reduction.
-    ///
-    /// Holds the number of messages missed. The receiver continues from the oldest message still in
-    /// the channel.
-    Overflowed(u64),
-
-    /// There is no message for this receiver yet, and the channel is not closed.
-    Empty,
-
-    /// The channel is closed and has no messages left for this receiver.
-    Closed,
-}
-
-impl TryRecvError {
-    /// Whether the error is [`TryRecvError::Empty`].
-    pub fn is_empty(&self) -> bool {
-        match self {
-            TryRecvError::Empty => true,
-            TryRecvError::Closed => false,
-            TryRecvError::Overflowed(_) => false,
-        }
-    }
-
-    /// Whether the error is [`TryRecvError::Closed`].
-    pub fn is_closed(&self) -> bool {
-        match self {
-            TryRecvError::Empty => false,
-            TryRecvError::Closed => true,
-            TryRecvError::Overflowed(_) => false,
-        }
-    }
-
-    /// Whether the error is [`TryRecvError::Overflowed`]: the receiver missed messages.
-    pub fn is_overflowed(&self) -> bool {
-        match self {
-            TryRecvError::Empty => false,
-            TryRecvError::Closed => false,
-            TryRecvError::Overflowed(_) => true,
-        }
-    }
-}
-
-impl error::Error for TryRecvError {}
-
-impl fmt::Display for TryRecvError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            TryRecvError::Empty => write!(f, "receiving from an empty channel"),
-            TryRecvError::Closed => write!(f, "receiving from an empty and closed channel"),
-            TryRecvError::Overflowed(n) => {
-                write!(f, "receiving operation observed {} lost messages", n)
-            }
-        }
-    }
-}
-
 /// What the ends of a channel share: its state, behind a lock, and the two events that tell the
 /// operations waiting on it that the state changed.
 ///
-/// The events sit beside the lock and not behind it, because an operation notifies them only once
-/// it has let go of the lock. A notification wakes tasks, and waking one runs its waker, which is
-/// somebody else's code: it may panic, and it may come straight back to the channel. Run under the
-/// lock, a waker that panics would leave the operation half done, with the poison-tolerant [`lock`]
-/// hiding it, and a waker that came back would deadlock. So each operation locks, changes the
-/// state and decides what to notify, lets go of the lock, makes what it is to return, notifies, and
-/// only then drops any messages that left the channel.
+/// The documentation of the [`state`](crate::broadcast::state) module says what each change
+/// notifies, and why the events are no part of the state, which here is also why they sit beside
+/// the lock and not behind it. Run under the lock, a waker that panics would leave the operation
+/// half done, with the poison-tolerant [`lock`] hiding it, and a waker that came back would
+/// deadlock.
 ///
 /// Listening takes no lock either. [`Event`] keeps a notification from slipping in between a
 /// listener being taken and its caller checking what it waits for, as long as whoever notifies has
@@ -1967,7 +1659,7 @@ impl fmt::Display for TryRecvError {
 /// check after the change, or the listener taken before the check ahead of the notification.
 #[derive(Debug)]
 struct Channel<T> {
-    inner: Mutex<Inner<T>>,
+    state: Mutex<State<T>>,
 
     /// Send operations waiting while the channel is full.
     send_ops: Event,
@@ -1979,15 +1671,7 @@ struct Channel<T> {
 impl<T> Channel<T> {
     /// Makes a receiver that starts with no message available, and counts it as an active one.
     fn new_receiver(self: &Arc<Self>) -> Receiver<T> {
-        let (pos, first) = {
-            let mut inner = lock(&self.inner);
-            inner.receiver_count += 1;
-
-            (
-                inner.head_pos + inner.queue.len() as u64,
-                inner.receiver_count == 1,
-            )
-        };
+        let (pos, notify) = lock(&self.state).add_receiver();
 
         // Made before the notification and kept in a variable: if a waker panics in it, the
         // receiver is dropped as the panic unwinds, which counts it out again. Nothing is held
@@ -1998,13 +1682,7 @@ impl<T> Channel<T> {
             listener: None,
         };
 
-        // The channel may have had no active receiver until now, only inactive ones keeping it
-        // open, and a sender may be waiting for exactly that.
-        if first {
-            // Notify 1 awaiting sender that there is now a receiver. If there is still room in
-            // the queue, the notified operation will notify another awaiting sender.
-            self.send_ops.notify_unfenced(1);
-        }
+        self.notify(notify);
 
         receiver
     }
@@ -2013,190 +1691,62 @@ impl<T> Channel<T> {
     ///
     /// Returns `true` if this call has closed the channel and it was not closed already.
     fn close(&self) -> bool {
-        let closed = lock(&self.inner).close();
+        let closed = lock(&self.state).close();
 
         if closed {
-            self.notify_closed();
+            self.notify(Some(Notify::Everyone));
         }
 
         closed
     }
 
-    /// Notifies every operation waiting on the channel that it is closed.
-    fn notify_closed(&self) {
-        self.send_ops.notify_unfenced(usize::MAX);
-        self.recv_ops.notify_unfenced(usize::MAX);
-    }
-
     /// Sets the channel's capacity, and tells a waiting sender if that made room.
     fn set_capacity(&self, new_cap: NonZeroUsize) {
-        let (grown, dropped) = {
-            let mut inner = lock(&self.inner);
-            let old_cap = inner.capacity;
+        // The messages that had to go are dropped last, once the senders are told.
+        let (notify, _dropped) = lock(&self.state).set_capacity(new_cap);
 
-            (new_cap > old_cap, inner.set_capacity(new_cap))
-        };
-
-        if grown {
-            // Notify 1 awaiting sender that there is now room. If there is still room in the
-            // queue, the notified operation will notify another awaiting sender.
-            self.send_ops.notify_unfenced(1);
-        }
-
-        // Dropped last, once the lock is let go of and the senders are told: a message's `Drop` is
-        // somebody else's code.
-        drop(dropped);
+        self.notify(notify);
     }
 
     /// Sets overflow mode, and tells the waiting senders if it was turned on.
     fn set_overflow(&self, overflow: bool) {
-        let was = mem::replace(&mut lock(&self.inner).overflow, overflow);
+        let notify = lock(&self.state).set_overflow(overflow);
 
-        if overflow && !was {
-            // A full queue stays full in overflow mode, so a sender that goes through passes
-            // nothing on: every waiting sender is to hear of it, and go through.
-            self.send_ops.notify_unfenced(usize::MAX);
-        }
+        self.notify(notify);
     }
 
     /// Sets whether senders wait for an active receiver, and tells the waiting senders if they no
     /// longer do.
     fn set_await_active(&self, await_active: bool) {
-        let was = mem::replace(&mut lock(&self.inner).await_active, await_active);
+        let notify = lock(&self.state).set_await_active(await_active);
 
-        if was && !await_active {
-            // The senders waiting for an active receiver are to give up, each with an error.
-            self.send_ops.notify_unfenced(usize::MAX);
-        }
+        self.notify(notify);
     }
-}
 
-#[derive(Debug)]
-struct Inner<T> {
-    queue: VecDeque<(T, usize)>,
-    // We assign the same capacity to the queue but that's just specifying the minimum capacity and
-    // the actual capacity could be anything. Hence the need to keep track of our own set capacity.
-    capacity: NonZeroUsize,
-    receiver_count: usize,
-    inactive_receiver_count: usize,
-    sender_count: usize,
-    /// Send sequence number of the front of the queue.
-    head_pos: u64,
-    overflow: bool,
-    await_active: bool,
-
-    is_closed: bool,
-}
-
-impl<T> Inner<T> {
-    /// Tries receiving at the given position, returning either the element or a reference to it.
-    ///
-    /// Result is used here instead of Cow because we don't have a Clone bound on T.
-    ///
-    /// An element that is returned rather than referred to was popped off the front of the queue,
-    /// because this was the last receiver to want it. That made room, which it is for the caller to
-    /// announce once it has let go of the lock.
-    fn try_recv_at(&mut self, pos: &mut u64) -> Result<Result<T, &T>, TryRecvError> {
-        let i = match pos.checked_sub(self.head_pos) {
-            Some(i) => i
-                .try_into()
-                .expect("Head position more than usize::MAX behind a receiver"),
-            None => {
-                let count = self.head_pos - *pos;
-                *pos = self.head_pos;
-                return Err(TryRecvError::Overflowed(count));
+    /// Notifies the operations waiting on the channel that a change to its state asks to notify.
+    fn notify(&self, notify: Option<Notify>) {
+        match notify {
+            None => (),
+            Some(Notify::OneSender) => {
+                self.send_ops.notify_unfenced(1);
             }
-        };
-
-        let last_waiter;
-        if let Some((_elt, waiters)) = self.queue.get_mut(i) {
-            *pos += 1;
-            *waiters -= 1;
-            last_waiter = *waiters == 0;
-        } else {
-            debug_assert_eq!(i, self.queue.len());
-            if self.is_closed {
-                return Err(TryRecvError::Closed);
-            } else {
-                return Err(TryRecvError::Empty);
+            Some(Notify::Senders) => {
+                self.send_ops.notify_unfenced(usize::MAX);
+            }
+            Some(Notify::Everyone) => {
+                self.send_ops.notify_unfenced(usize::MAX);
+                self.recv_ops.notify_unfenced(usize::MAX);
             }
         }
-
-        // If we read from the front of the queue and this is the last receiver reading it, we can
-        // pop the queue instead of cloning the message.
-        if last_waiter {
-            // Only the first element of the queue should have 0 waiters.
-            assert_eq!(i, 0);
-
-            // Remove the element from the queue and adjust space.
-            let elt = self.queue.pop_front().unwrap().0;
-            self.head_pos += 1;
-
-            Ok(Ok(elt))
-        } else {
-            Ok(Err(&self.queue[i].0))
-        }
-    }
-
-    /// Closes the channel.
-    ///
-    /// Returns `true` if this call has closed the channel and it was not closed already, in which
-    /// case the caller is to notify all waiting operations once it has let go of the lock.
-    fn close(&mut self) -> bool {
-        if self.is_closed {
-            return false;
-        }
-
-        self.is_closed = true;
-
-        true
-    }
-
-    /// Sets the channel capacity.
-    ///
-    /// There are times when you need to change the channel's capacity after creating it. If the
-    /// `new_cap` is less than the number of messages in the channel, the oldest messages will be
-    /// dropped to shrink the channel.
-    ///
-    /// Returns the messages that were dropped from the channel, for the caller to drop once it has
-    /// let go of the lock: a message's `Drop` is somebody else's code, which must not run under it.
-    fn set_capacity(&mut self, new_cap: NonZeroUsize) -> Vec<T> {
-        self.capacity = new_cap;
-        let new_cap = new_cap.get();
-        if new_cap > self.queue.capacity() {
-            let diff = new_cap - self.queue.capacity();
-            self.queue.reserve(diff);
-        }
-
-        // Ensure queue doesn't have more than `new_cap` messages.
-        if new_cap < self.queue.len() {
-            let diff = self.queue.len() - new_cap;
-            self.head_pos += diff as u64;
-            self.queue.drain(0..diff).map(|(msg, _)| msg).collect()
-        } else {
-            Vec::new()
-        }
-    }
-
-    /// Closes the channel if there are no receivers left, active or inactive.
-    ///
-    /// Returns `true` if this call has closed the channel and it was not closed already, as
-    /// [`Inner::close`] does.
-    fn close_channel(&mut self) -> bool {
-        self.receiver_count == 0 && self.inactive_receiver_count == 0 && self.close()
     }
 }
 
 /// The value behind a lock, taken whether or not a panic poisoned it.
 ///
-/// The only user code that an operation of the channel runs under its lock is `T::clone`, in
-/// [`Receiver::try_recv`]. The rest is run once the lock is let go of: the wakers that
-/// [`Event::notify`] wakes, and the `Drop` of a message that leaves the channel.
-///
-/// A panic in that clone leaves the state consistent. The receiver's position and the message's
-/// count of receivers are updated before the clone, which changes nothing else, so the panic costs
-/// this receiver the message and no more. Nothing is left to announce either: a message is cloned
-/// only where it stays in the channel, and it is the one that leaves that makes room.
+/// The only code of anybody else that runs under it is that of a message that is cloned, or
+/// formatted for the `Debug` of an end of the channel. It must not use the channel, and as long as
+/// it does not, a panic in it leaves the state consistent, as the documentation of the
+/// [`state`](crate::broadcast::state) module says.
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
