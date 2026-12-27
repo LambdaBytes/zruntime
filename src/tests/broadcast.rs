@@ -46,6 +46,30 @@ mod sync {
     pub(super) use crate::sync::broadcast;
 }
 
+/// Checks that each of these handles of a channel, of either flavour, tells this [`Status`] of it.
+macro_rules! assert_status {
+    ([$($handle:expr),+], $status:expr) => {
+        $(
+            assert_eq!(
+                Status {
+                    len: $handle.len(),
+                    is_empty: $handle.is_empty(),
+                    is_full: $handle.is_full(),
+                    is_closed: $handle.is_closed(),
+                    overflow: $handle.overflow(),
+                    await_active: $handle.await_active(),
+                    senders: $handle.sender_count(),
+                    receivers: $handle.receiver_count(),
+                    inactive_receivers: $handle.inactive_receiver_count(),
+                },
+                $status,
+                "told by `{}`",
+                stringify!($handle),
+            );
+        )+
+    };
+}
+
 fn ms(ms: u64) -> Duration {
     Duration::from_millis(ms)
 }
@@ -480,6 +504,67 @@ in_both_flavours! {
         assert_eq!(inactive.capacity(), cap(2));
         inactive.set_capacity(cap(4));
         assert_eq!(s.capacity(), cap(4));
+    }
+}
+
+in_both_flavours! {
+    /// A sender, a receiver and an inactive receiver all tell the same of their channel, whichever
+    /// of them changes it.
+    fn every_handle_tells_the_state_of_the_channel() {
+        let (mut s, mut r) = broadcast::channel(cap(2));
+        let mut inactive = r.new_receiver().deactivate();
+        let mut status = Status {
+            len: 0,
+            is_empty: true,
+            is_full: false,
+            is_closed: false,
+            overflow: false,
+            await_active: true,
+            senders: 1,
+            receivers: 1,
+            inactive_receivers: 1,
+        };
+        assert_status!([s, r, inactive], status);
+
+        let _clones = (s.clone(), r.clone(), inactive.clone());
+        (status.senders, status.receivers, status.inactive_receivers) = (2, 2, 2);
+        assert_status!([s, r, inactive], status);
+
+        s.try_broadcast(1).unwrap();
+        (status.len, status.is_empty) = (1, false);
+        assert_status!([s, r, inactive], status);
+        s.try_broadcast(2).unwrap();
+        (status.len, status.is_full) = (2, true);
+        assert_status!([s, r, inactive], status);
+
+        s.set_overflow(true);
+        r.set_await_active(false);
+        (status.overflow, status.await_active) = (true, false);
+        assert_status!([s, r, inactive], status);
+        inactive.set_overflow(false);
+        status.overflow = false;
+        assert_status!([s, r, inactive], status);
+
+        s.close();
+        status.is_closed = true;
+        assert_status!([s, r, inactive], status);
+    }
+}
+
+in_both_flavours! {
+    /// A receiver closes its channel as a sender does, whether it is active or not, and only the
+    /// first call that closes the channel says so.
+    fn a_receiver_closes_the_channel() {
+        let (s, r) = broadcast::channel::<()>(cap(1));
+        assert!(r.close());
+        assert!(!r.close());
+        assert!(!s.close());
+
+        let (s, r) = broadcast::channel::<()>(cap(1));
+        let inactive = r.deactivate();
+        assert!(inactive.close());
+        assert!(!inactive.close());
+        assert!(!s.close());
     }
 }
 
@@ -925,6 +1010,47 @@ in_both_flavours! {
         assert_eq!(block_on(r2.next()), None);
         assert!(r2.is_terminated());
     }
+}
+
+#[test]
+fn the_errors_hand_the_message_back_and_say_what_they_are() {
+    assert_eq!(SendError(1).into_inner(), 1);
+
+    // What each error says of itself: whether it is full, closed and disconnected.
+    for (err, says) in [
+        (TrySendError::Full(1), [true, false, false]),
+        (TrySendError::Closed(1), [false, true, false]),
+        (TrySendError::Inactive(1), [false, false, true]),
+    ] {
+        assert_eq!(
+            [err.is_full(), err.is_closed(), err.is_disconnected()],
+            says
+        );
+        assert_eq!(err.into_inner(), 1);
+    }
+
+    // Whether it is empty, closed and overflowed.
+    for (err, says) in [
+        (TryRecvError::Empty, [true, false, false]),
+        (TryRecvError::Closed, [false, true, false]),
+        (TryRecvError::Overflowed(1), [false, false, true]),
+    ] {
+        assert_eq!([err.is_empty(), err.is_closed(), err.is_overflowed()], says);
+    }
+}
+
+/// The state of a channel, of either flavour, as one of its handles tells it.
+#[derive(Debug, PartialEq)]
+struct Status {
+    len: usize,
+    is_empty: bool,
+    is_full: bool,
+    is_closed: bool,
+    overflow: bool,
+    await_active: bool,
+    senders: usize,
+    receivers: usize,
+    inactive_receivers: usize,
 }
 
 /// A waker that sets a flag, to see whether a task has been woken.
