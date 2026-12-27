@@ -786,6 +786,10 @@ in_both_flavours! {
         assert!(lock.try_read().is_none());
         drop(guard);
         assert!(poll_once(&mut writer).is_ready());
+
+        // The writer was starved already as the reader kept it from the free lock, and counts as
+        // starved only once: with the count back at zero, it holds nobody back any more.
+        assert!(lock.try_write().is_some());
     }
 }
 
