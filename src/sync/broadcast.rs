@@ -977,6 +977,9 @@ impl<T: Clone> Receiver<T> {
     /// Panics if `T::clone` panics. This receiver loses that message, the panic reaches the caller,
     /// and the channel stays usable.
     ///
+    /// `T::clone` must not use this channel, not even to clone or drop a [`Sender`] of it that the
+    /// message holds: that can deadlock.
+    ///
     /// # Cancel safety
     ///
     /// Dropping the future before it resolves loses no message.
@@ -1024,6 +1027,9 @@ impl<T: Clone> Receiver<T> {
     ///
     /// Panics if `T::clone` panics. This receiver loses that message, the panic reaches the caller,
     /// and the channel stays usable.
+    ///
+    /// `T::clone` must not use this channel, not even to clone or drop a [`Sender`] of it that the
+    /// message holds: that can deadlock.
     ///
     /// # Examples
     ///
