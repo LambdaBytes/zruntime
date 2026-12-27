@@ -14,6 +14,13 @@
 //! here suspend only the task. A lock that is held for a few instructions with no await in between
 //! can stay a `std` lock.
 //!
+//! If every task that uses a lock stays on one thread, use the locks of
+//! [`zruntime::lock`](crate::lock), which cost less. They have the same API, except that the guards
+//! that hold a pointer to the lock hold an `Rc` and not an `Arc`. So [`Mutex::lock_arc`] is
+//! [`Mutex::lock_rc`](crate::lock::Mutex::lock_rc) there, and gives a
+//! [`MutexGuardRc`](crate::lock::MutexGuardRc) and not a [`MutexGuardArc`]. The other calls and
+//! guards of this kind are renamed in the same way.
+//!
 //! The types are built on [`Event`](super::Event) and need no runtime. They work under any executor
 //! and from any thread, inside a task or outside one. A plain thread can wait for a lock with any
 //! executor's `block_on`.

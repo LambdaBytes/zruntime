@@ -2,7 +2,7 @@
 //!
 //! [`Mutex`] holds a value that one task at a time can use. It gives out a [`MutexGuard`], or a
 //! [`MutexGuardArc`] that holds an `Arc` of the mutex instead of borrowing it. The
-//! [module documentation](super) describes what all the locks of this crate promise.
+//! [module documentation](super) describes what all the locks of this module promise.
 
 use std::{
     cell::UnsafeCell,

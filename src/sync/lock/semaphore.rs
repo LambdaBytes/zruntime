@@ -2,7 +2,7 @@
 //!
 //! [`Semaphore`] keeps a count of permits. It gives out each permit through a [`SemaphoreGuard`],
 //! or through a [`SemaphoreGuardArc`] that holds an `Arc` of the semaphore instead of borrowing it.
-//! The [module documentation](super) describes what all the locks of this crate promise.
+//! The [module documentation](super) describes what all the locks of this module promise.
 
 use std::{
     fmt, mem,

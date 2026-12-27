@@ -464,6 +464,71 @@ struct ASharedRuntimeWatchesOnlySourcesThatMayBeSharedBetweenThreads;
 #[cfg(all(doctest, feature = "event"))]
 struct AnEventForOneThreadStaysOnItsThread;
 
+/// A lock for the tasks of one thread stays on that thread, whatever its value: it has nothing that
+/// keeps two threads apart. A mutex is neither `Send`...
+///
+/// ```compile_fail
+/// fn sent<T>()
+/// where
+///     T: Send,
+/// {
+/// }
+///
+/// sent::<zruntime::lock::Mutex<u8>>();
+/// ```
+///
+/// ...nor `Sync`...
+///
+/// ```compile_fail
+/// fn shared<T>()
+/// where
+///     T: Sync,
+/// {
+/// }
+///
+/// shared::<zruntime::lock::Mutex<u8>>();
+/// ```
+///
+/// ...and a readers-writer lock is neither `Send`...
+///
+/// ```compile_fail
+/// fn sent<T>()
+/// where
+///     T: Send,
+/// {
+/// }
+///
+/// sent::<zruntime::lock::RwLock<u8>>();
+/// ```
+///
+/// ...nor `Sync`...
+///
+/// ```compile_fail
+/// fn shared<T>()
+/// where
+///     T: Sync,
+/// {
+/// }
+///
+/// shared::<zruntime::lock::RwLock<u8>>();
+/// ```
+///
+/// ...while those of `sync` are both, which is what says the four checks above fail for the reason
+/// they were written for and no other.
+///
+/// ```
+/// fn sent_and_shared<T>()
+/// where
+///     T: Send + Sync,
+/// {
+/// }
+///
+/// sent_and_shared::<zruntime::sync::lock::Mutex<u8>>();
+/// sent_and_shared::<zruntime::sync::lock::RwLock<u8>>();
+/// ```
+#[cfg(all(doctest, feature = "lock"))]
+struct ALockForOneThreadStaysOnItsThread;
+
 /// A lock hands its value to whichever thread holds a guard, so a lock may go to another thread, or
 /// be shared with one, only where its value may: a mutex of an `Rc`, which cannot be sent, is not
 /// `Send`...

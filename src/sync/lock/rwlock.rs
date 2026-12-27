@@ -3,7 +3,7 @@
 //! [`RwLock`] holds a value that any number of readers can share or one writer can use. It gives
 //! out an [`RwLockReadGuard`] or an [`RwLockWriteGuard`], or an [`RwLockReadGuardArc`] or an
 //! [`RwLockWriteGuardArc`], which hold an `Arc` of the lock instead of borrowing it. The
-//! [module documentation](super) describes what all the locks of this crate promise.
+//! [module documentation](super) describes what all the locks of this module promise.
 
 use std::{
     cell::UnsafeCell,
