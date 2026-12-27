@@ -81,6 +81,8 @@ use std::{
 pub use async_io::AsyncIo;
 #[cfg(feature = "runtime")]
 pub use coop::unconstrained;
+#[cfg(feature = "event")]
+pub use event::{Event, EventListener};
 #[cfg(feature = "runtime")]
 use mode::sealed::Sealed as _;
 #[cfg(feature = "runtime")]

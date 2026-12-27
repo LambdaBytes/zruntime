@@ -176,6 +176,16 @@ impl List {
         reached
     }
 
+    /// Whether `notification`, sent to `n` listeners, would reach any of them.
+    pub(crate) fn would_reach(&self, n: usize, notification: Notification) -> bool {
+        self.first_waiting.is_some()
+            && match notification {
+                // Counts the listeners notified already, against `n`.
+                Notification::Counting => self.notified < n,
+                Notification::Additional => n > 0,
+            }
+    }
+
     /// Whether a notification has reached the listener `key`.
     pub(crate) fn is_notified(&self, key: usize) -> bool {
         matches!(self.entry(key).state, State::Notified(_))

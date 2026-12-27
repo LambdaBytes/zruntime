@@ -105,7 +105,7 @@ use std::{
 
 use crate::event::list::{List, Notification, Polled, Wakers};
 
-/// A notification that tasks can wait for.
+/// A notification that tasks on any thread can wait for.
 ///
 /// A task that waits for a condition to change, such as a lock being released or a queue getting
 /// room, calls [`Event::listen`] and awaits the [`EventListener`] it gets. Whoever changes the
@@ -117,6 +117,9 @@ use crate::event::list::{List, Notification, Polled, Wakers};
 /// An event needs no runtime and works under any executor. It can be notified from any thread, from
 /// inside a task or from outside one. An [`EventListener`] is a plain [`Future`]. A notification
 /// wakes the task that polled it last.
+///
+/// If the event and all of the tasks that wait for it stay on one thread, use the
+/// [`Event`](crate::Event) at the root of the crate. It does the same, and costs less.
 ///
 /// # Listen, then check
 ///
