@@ -1,4 +1,5 @@
-//! An async multi-producer multi-consumer channel in which each message goes to one receiver.
+//! An async multi-producer multi-consumer channel that threads can share, in which each message
+//! goes to one receiver.
 //!
 //! [`bounded`] and [`unbounded`] create a channel and return its first [`Sender`] and
 //! [`Receiver`]. Both can be cloned. Both can be sent to other threads, and shared with them, if
@@ -25,6 +26,9 @@
 //! The channel needs no runtime and works under any executor. It can be used from any thread,
 //! inside a task or not. A thread with no task can wait for a message with the `block_on` of any
 //! executor, as the example below does.
+//!
+//! If every sender and receiver stays on one thread, use the channel of
+//! [`zruntime::mpmc`](crate::mpmc). It has the same API, and costs less.
 //!
 //! # Example
 //!

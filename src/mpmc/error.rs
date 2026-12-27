@@ -6,7 +6,7 @@ use std::{error, fmt};
 ///
 /// It holds the message that was not sent.
 ///
-/// [`Sender::send`]: crate::sync::mpmc::Sender::send
+/// [`Sender::send`]: super::Sender::send
 #[derive(PartialEq, Eq, Clone, Copy)]
 pub struct SendError<T>(pub T);
 
@@ -35,7 +35,7 @@ impl<T> fmt::Display for SendError<T> {
 ///
 /// It holds the message that was not sent.
 ///
-/// [`Sender::try_send`]: crate::sync::mpmc::Sender::try_send
+/// [`Sender::try_send`]: super::Sender::try_send
 #[derive(PartialEq, Eq, Clone, Copy)]
 pub enum TrySendError<T> {
     /// The channel is full but not closed.
@@ -87,7 +87,7 @@ impl<T> fmt::Display for TrySendError<T> {
 ///
 /// The channel is closed and has no message left.
 ///
-/// [`Receiver::recv`]: crate::sync::mpmc::Receiver::recv
+/// [`Receiver::recv`]: super::Receiver::recv
 #[derive(PartialEq, Eq, Clone, Copy, Debug)]
 pub struct RecvError;
 
@@ -101,7 +101,7 @@ impl fmt::Display for RecvError {
 
 /// The error returned by a [`Receiver::try_recv`] that failed.
 ///
-/// [`Receiver::try_recv`]: crate::sync::mpmc::Receiver::try_recv
+/// [`Receiver::try_recv`]: super::Receiver::try_recv
 #[derive(PartialEq, Eq, Clone, Copy, Debug)]
 pub enum TryRecvError {
     /// The channel has no message but is not closed.

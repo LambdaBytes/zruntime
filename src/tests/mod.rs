@@ -847,7 +847,72 @@ struct AnEventForOneThreadStaysOnItsThread;
 #[cfg(all(doctest, feature = "lock"))]
 struct LocksAreAsSendAndSyncAsTheirValues;
 
-/// A channel moves its messages from the threads that send them to the threads that receive them,
+/// The ends of a channel for the tasks of one thread stay on that thread, whatever its messages:
+/// they hold it with nothing to keep two threads apart. Its sender is neither `Send`...
+///
+/// ```compile_fail
+/// fn sent<T>()
+/// where
+///     T: Send,
+/// {
+/// }
+///
+/// sent::<zruntime::mpmc::Sender<u8>>();
+/// ```
+///
+/// ...nor `Sync`...
+///
+/// ```compile_fail
+/// fn shared<T>()
+/// where
+///     T: Sync,
+/// {
+/// }
+///
+/// shared::<zruntime::mpmc::Sender<u8>>();
+/// ```
+///
+/// ...and its receiver is neither `Send`...
+///
+/// ```compile_fail
+/// fn sent<T>()
+/// where
+///     T: Send,
+/// {
+/// }
+///
+/// sent::<zruntime::mpmc::Receiver<u8>>();
+/// ```
+///
+/// ...nor `Sync`...
+///
+/// ```compile_fail
+/// fn shared<T>()
+/// where
+///     T: Sync,
+/// {
+/// }
+///
+/// shared::<zruntime::mpmc::Receiver<u8>>();
+/// ```
+///
+/// ...while both ends of such a channel of `sync` are both, which is what says the four checks
+/// above fail for the reason they were written for and no other.
+///
+/// ```
+/// fn sent_and_shared<T>()
+/// where
+///     T: Send + Sync,
+/// {
+/// }
+///
+/// sent_and_shared::<zruntime::sync::mpmc::Sender<u8>>();
+/// sent_and_shared::<zruntime::sync::mpmc::Receiver<u8>>();
+/// ```
+#[cfg(all(doctest, feature = "mpmc"))]
+struct AChannelForOneThreadStaysOnItsThread;
+
+/// A channel of `sync` moves its messages from the threads that send them to those that receive,
 /// so an end of it may go to another thread, or be shared with one, only where its messages may be
 /// sent: a sender of an `Rc`, which cannot be sent, is not `Send`...
 ///
