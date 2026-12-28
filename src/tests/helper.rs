@@ -842,6 +842,7 @@ fn a_wake_from_another_thread_ends_the_wait_block_on_is_in() {
     // Nothing to watch and no deadline, so the wait below is bounded by nothing but a
     // notification.
     let wakers = Arc::new(Mutex::new(None::<Waker>));
+    let started = Instant::now();
     let waker_thread = {
         let wakers = wakers.clone();
         thread::spawn(move || {
@@ -851,7 +852,6 @@ fn a_wake_from_another_thread_ends_the_wait_block_on_is_in() {
             }
         })
     };
-    let started = Instant::now();
 
     drive(&runtime, async {
         let mut polled = false;

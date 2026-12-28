@@ -636,6 +636,7 @@ in_both_modes! {
     fn a_wake_from_another_thread_ends_the_wait<M>() {
         let runtime = Runtime::<M>::new().unwrap();
         let wakers = Arc::new(Mutex::new(None::<Waker>));
+        let started = Instant::now();
         let waker_thread = {
             let wakers = wakers.clone();
             thread::spawn(move || {
@@ -646,7 +647,6 @@ in_both_modes! {
                 }
             })
         };
-        let started = Instant::now();
 
         runtime.block_on(async {
             let mut polled = false;
@@ -1718,11 +1718,11 @@ fn a_thread_wakes_a_local_task() {
         listener.await;
         *local
     });
+    let started = Instant::now();
     let notifier = thread::spawn(move || {
         thread::sleep(Duration::from_millis(50));
         event.notify(1);
     });
-    let started = Instant::now();
 
     assert_eq!(runtime.block_on(task).unwrap(), 7);
 
